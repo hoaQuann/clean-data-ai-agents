@@ -11,7 +11,11 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 from langchain_core.tools import BaseTool, tool
 
-from src.analytics.cleaner import clean_dataframe, diagnose_and_propose_cleaning_plan
+from src.analytics.cleaner import (
+    clean_dataframe,
+    deduplicate_exact_structure,
+    diagnose_and_propose_cleaning_plan,
+)
 from src.analytics.eda_charts import generate_eda_charts
 from src.analytics.kpi_engine import extract_and_recommend_kpis
 from src.analytics.profiler import (
@@ -237,25 +241,30 @@ def build_agent_tools(ctx: AnalysisWorkspaceContext) -> List[BaseTool]:
 
     @tool
     def profile_dataset(csv_path: str = "") -> str:
-        """[Profiling] Nạp file CSV (nếu truyền csv_path) và quét toàn diện .info(), .describe(), .describe('O'),
-        tỷ lệ null, dòng trùng lặp, phát hiện cột ngày, khóa chính và ngoại lai (IQR & Z-score).
+        """[Profiling — Post-Deduplication] Nạp file CSV (nếu truyền csv_path), tự động loại bỏ trước các cột trùng lặp 100%
+        và các dòng trùng lặp hoàn toàn, sau đó quét toàn diện .info(), .describe(), .describe('O'), null, cột ngày,
+        khóa chính và ngoại lai (IQR & Z-score) TRÊN BẢNG ĐÃ SAU KHỬ TRÙNG LẶP.
         """
         if csv_path.strip():
             ctx.load_dataset(csv_path.strip())
         df = ctx.active_df
-        profile = profile_dataframe(df, dataset_name=ctx.dataset_name)
+        auto_dedup = ctx.cleaned_df is None
+        profile = profile_dataframe(df, dataset_name=ctx.dataset_name, auto_deduplicate=auto_dedup)
         if ctx.cleaned_df is None:
             ctx.profile_raw = profile
+            dedup_df, _ = deduplicate_exact_structure(df)
+            ctx.sql_engine.register_dataframe("dedup_data", dedup_df, source_label="auto_deduplicated")
         else:
             ctx.profile_clean = profile
         return json.dumps(profile, ensure_ascii=False, indent=2, default=str)
 
     @tool
     def propose_cleaning_plan() -> str:
-        """[Cleaning Diagnosis — Human-in-the-Loop] Phân tích nguyên nhân nghiệp vụ của từng vấn đề trong dữ liệu đang mở:
-        - Phân biệt ngoại lai bản chất nghiệp vụ (lương Giám đốc, doanh thu/chi phí VIP, KPI) -> đề xuất gắn nhãn `Attention_Tag`.
-        - Phát hiện lỗi nhập liệu phi logic (tuổi > 100, tuổi/thời lượng/số lượng bị âm) -> đề xuất `abs_value` hoặc thay bằng Q2 Median / Mean / lược bỏ dòng.
-        - Đánh giá null (lược bỏ dòng khi ít, hoặc điền `mean()`, `Q2 median()`, `mode()`, `'Unknown'`).
+        """[Cleaning Diagnosis — Auto Pre-Dedup + Human-in-the-Loop] Trước khi lập đề xuất, TỰ ĐỘNG xóa hoàn toàn
+        các cột trùng lặp 100% và các dòng trùng lặp hoàn toàn, sau đó chẩn đoán nguyên nhân nghiệp vụ của các vấn đề còn lại:
+        - Ngoại lai bản chất nghiệp vụ (lương Giám đốc, doanh thu/chi phí VIP, KPI) -> đề xuất gắn nhãn `Attention_Tag`.
+        - Lỗi nhập liệu phi logic (tuổi > 100, tuổi/thời lượng/số lượng bị âm) -> đề xuất `abs_value` hoặc thay bằng Q2 Median / Mean / lược bỏ dòng.
+        - Giá trị null (lược bỏ dòng khi ít, hoặc điền `mean()`, `Q2 median()`, `mode()`, `'Unknown'`).
         LUÔN gọi công cụ này TRƯỚC `clean_dataset` trong hội thoại để trình bày bảng đề xuất và hỏi ý kiến Data Analyst.
         """
         if ctx.raw_df is None:

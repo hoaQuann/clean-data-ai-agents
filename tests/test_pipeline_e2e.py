@@ -436,3 +436,52 @@ def test_rag_multiformat_docx_pdf_and_domain_filter(tmp_path: Path) -> None:
     clean_hits = kb.search("salary policy", k=6, applies_to="cleaning")
     assert all("cleaning" in d.metadata["applies_to"] or "all" in d.metadata["applies_to"] for d, _ in clean_hits)
 
+
+def test_auto_pre_deduplication_columns_and_rows_before_proposal() -> None:
+    from src.analytics.cleaner import clean_dataframe, deduplicate_exact_structure, diagnose_and_propose_cleaning_plan
+    from src.analytics.profiler import profile_dataframe
+
+    base = pd.DataFrame(
+        {
+            "EmpID": ["E1", "E2", "E3", "E4", "E5", "E6"],
+            "Department": ["IT", "HR", "IT", "Sales", None, "IT"],
+            "Department_ExactCopy": ["IT", "HR", "IT", "Sales", None, "IT"],  # 100% duplicate column
+            "Salary": [2000, 2100, 2200, 2300, 2400, 90000],
+            "Salary_Dup": [2000, 2100, 2200, 2300, 2400, 90000],  # 100% duplicate column
+        }
+    )
+    # Add 2 exact duplicate rows
+    raw_with_dups = pd.concat([base, base.iloc[[0, 2]]], ignore_index=True)
+    assert raw_with_dups.shape == (8, 5)
+
+    # 1. Pre-deduplication removes both 2 exact duplicate columns AND 2 exact duplicate rows
+    dedup_df, summary = deduplicate_exact_structure(raw_with_dups)
+    assert dedup_df.shape == (6, 3)
+    assert summary["dropped_duplicate_columns_count"] == 2
+    assert summary["dropped_duplicate_rows"] == 2
+    assert set(dedup_df.columns) == {"EmpID", "Department", "Salary"}
+
+    # 2. Overview structure profile reflects the post-deduplication table (6 rows x 3 cols)
+    prof = profile_dataframe(raw_with_dups, dataset_name="emp_dups", auto_deduplicate=True)
+    assert prof["stats_basis"] == "post_deduplication"
+    assert prof["rows"] == 6
+    assert prof["columns"] == 3
+    assert len(prof["duplicate_columns_removed"]) == 2
+
+    # 3. Cleaning proposal runs on post-dedup table (no duplicate_rows proposal noise, no proposals for dropped cols)
+    diag = diagnose_and_propose_cleaning_plan(raw_with_dups, dataset_name="emp_dups")
+    assert diag["total_rows"] == 6
+    assert diag["total_cols"] == 3
+    assert diag["auto_deduplication"]["dropped_duplicate_columns_count"] == 2
+    assert all(p["issue_type"] != "duplicate_rows" for p in diag["proposals"])
+    assert all(p["column"] not in {"Department_ExactCopy", "Salary_Dup"} for p in diag["proposals"])
+
+    # 4. clean_dataframe removes exact duplicate columns & logs them cleanly
+    cleaned, rep = clean_dataframe(raw_with_dups)
+    assert rep["duplicate_columns_removed_count"] == 2
+    assert rep["duplicates_removed"] == 2
+    assert rep["rows_after_dedup"] == 6
+    assert rep["cols_after_dedup"] == 3
+    assert "Department_ExactCopy" not in cleaned.columns
+    assert "Salary_Dup" not in cleaned.columns
+

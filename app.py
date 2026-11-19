@@ -301,7 +301,7 @@ with tab_chat:
     qcols = st.columns(5)
     quick_prompt = None
     if qcols[0].button("🔍 Profile & Đề xuất Clean"):
-        quick_prompt = "Hãy profile dữ liệu (.info, .describe, .describe('O')), chẩn đoán bản chất null/ngoại lai/lỗi nhập liệu và đề xuất bảng phương án làm sạch để tôi duyệt trước khi clean."
+        quick_prompt = "Hãy tự động loại bỏ các cột & dòng trùng lặp hoàn toàn trước, sau đó thống kê cấu trúc tổng quan (.info, .describe, .describe('O')) trên bảng sau khử trùng lặp và lập bảng đề xuất phương án làm sạch để tôi duyệt trước khi clean."
     if qcols[1].button("📐 Data Dict & Dim-Fact"):
         quick_prompt = "Tra cứu quy chuẩn Power BI trong RAG, sau đó tạo Data Dictionary, phân nhóm cột, xây dựng Star Schema (bắt buộc có DimDate) và bảng Model Relationship."
     if qcols[2].button("🎯 Tìm & Đề xuất KPIs"):
@@ -362,12 +362,32 @@ with tab_pipeline:
                 diag = diagnose_and_propose_cleaning_plan(
                     raw_preview_df, dataset_name=Path(st.session_state.active_csv_path).stem
                 )
-                proposals = diag.get("proposals", [])
-                if not proposals:
-                    st.success("Dữ liệu khá sạch — không phát hiện null, trùng lặp hay ngoại lai đáng kể.")
+                dedup_info = diag.get("auto_deduplication") or {}
+                d_cols = dedup_info.get("dropped_duplicate_columns") or []
+                d_rows = dedup_info.get("dropped_duplicate_rows", 0)
+                if d_cols or d_rows:
+                    col_note = (
+                        ", ".join(f"`{c['dropped_column']}` (= `{c['duplicate_of']}`)" for c in d_cols)
+                        if d_cols
+                        else "0 cột"
+                    )
+                    st.info(
+                        f"**Đã tự động khử trùng lặp trước khi đề xuất:** "
+                        f"xóa **{len(d_cols)} cột trùng hoàn toàn** ({col_note}) và **{d_rows} dòng trùng hoàn toàn**. "
+                        f"Bảng cấu trúc tổng quan & đề xuất bên dưới tính trên quy mô sau khử trùng lặp: "
+                        f"**{dedup_info.get('rows_after_dedup', 0):,} dòng × {dedup_info.get('cols_after_dedup', 0)} cột**."
+                    )
                 else:
                     st.caption(
-                        "AI đã phân loại từng vấn đề theo **bản chất nghiệp vụ** (ngoại lai tiền tệ/KPI -> gắn nhãn `Attention_Tag`) "
+                        f"Quy mô bảng sau kiểm tra trùng lặp: **{diag.get('total_rows', 0):,} dòng × {diag.get('total_cols', 0)} cột** (không có cột/dòng trùng hoàn toàn)."
+                    )
+
+                proposals = diag.get("proposals", [])
+                if not proposals:
+                    st.success("Sau khử trùng lặp, dữ liệu sạch — không phát hiện null hay ngoại lai đáng kể.")
+                else:
+                    st.caption(
+                        "AI đã phân loại từng vấn đề còn lại theo **bản chất nghiệp vụ** (ngoại lai tiền tệ/KPI -> gắn nhãn `Attention_Tag`) "
                         "vs **lỗi nhập liệu** (tuổi > 100, giá trị âm -> `abs()` hoặc Q2 Median). Bạn có thể giữ đề xuất hoặc đổi từng cột bên dưới:"
                     )
                     issue_key_map = {

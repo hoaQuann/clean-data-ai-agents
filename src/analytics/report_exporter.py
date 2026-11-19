@@ -542,14 +542,19 @@ def _export_docx_report(
     )
     _docx_add_monochrome_bullet(
         doc,
-        lead_in="Quy mô sau làm sạch: ",
-        text=f"{cleaning_report['rows_after']:,} dòng × {cleaning_report['cols_after']} cột",
+        lead_in="Sau khử trùng lặp hoàn toàn (Auto Pre-Dedup): ",
+        text=(
+            f"{cleaning_report.get('rows_after_dedup', cleaning_report['rows_after']):,} dòng × "
+            f"{cleaning_report.get('cols_after_dedup', cleaning_report['cols_before'])} cột "
+            f"(đã tự động xóa {cleaning_report.get('duplicate_columns_removed_count', 0)} cột trùng hoàn toàn & "
+            f"{cleaning_report['duplicates_removed']} dòng trùng hoàn toàn)"
+        ),
     )
     _docx_add_monochrome_bullet(
         doc,
-        lead_in="Chất lượng sau chuẩn hóa: ",
+        lead_in="Quy mô sau làm sạch hoàn chỉnh: ",
         text=(
-            f"Đã xóa {cleaning_report['duplicates_removed']} dòng trùng lặp · "
+            f"{cleaning_report['rows_after']:,} dòng × {cleaning_report['cols_after']} cột · "
             f"Chuẩn hóa {cleaning_report['fake_nulls_normalized']} ô null giả · "
             f"Còn lại {cleaning_report['remaining_null_cells']} ô null"
         ),
@@ -729,9 +734,14 @@ def export_full_report(
         [
             "## 3. Nhật ký Làm sạch Dữ liệu (Data Cleaning & Outliers)",
             f"- **Dữ liệu gốc**: `{cleaning_report['rows_before']:,}` dòng × `{cleaning_report['cols_before']}` cột",
-            f"- **Sau làm sạch**: `{cleaning_report['rows_after']:,}` dòng × `{cleaning_report['cols_after']}` cột",
-            f"- **Trùng lặp đã xóa**: `{cleaning_report['duplicates_removed']}` dòng | **Null giả đã chuẩn hóa**: `{cleaning_report['fake_nulls_normalized']}` ô",
-            f"- **Null còn lại**: `{cleaning_report['remaining_null_cells']}` ô",
+            (
+                f"- **Sau khử trùng lặp hoàn toàn (Auto Pre-Dedup)**: "
+                f"`{cleaning_report.get('rows_after_dedup', cleaning_report['rows_after']):,}` dòng × "
+                f"`{cleaning_report.get('cols_after_dedup', cleaning_report['cols_before'])}` cột "
+                f"(đã tự động xóa `{cleaning_report.get('duplicate_columns_removed_count', 0)}` cột trùng hoàn toàn & `{cleaning_report['duplicates_removed']}` dòng trùng hoàn toàn)"
+            ),
+            f"- **Sau làm sạch hoàn chỉnh**: `{cleaning_report['rows_after']:,}` dòng × `{cleaning_report['cols_after']}` cột",
+            f"- **Null giả đã chuẩn hóa**: `{cleaning_report['fake_nulls_normalized']}` ô | **Null còn lại**: `{cleaning_report['remaining_null_cells']}` ô",
             "",
             _records_to_markdown(cleaning_report.get("actions", [])),
             "",

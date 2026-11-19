@@ -58,25 +58,103 @@ def _normalize_raw_strings_preview(df: pd.DataFrame) -> pd.DataFrame:
     """Return copy with trimmed column names & fake nulls converted to NaN for accurate diagnosis."""
     work = df.copy()
     work.columns = [str(c).strip() for c in work.columns]
-    for col in work.select_dtypes(include=["object", "string"]).columns:
-        s = work[col]
-        mask_not_na = s.notna()
-        stripped = s.where(~mask_not_na, s.astype(str).str.strip())
-        is_fake = stripped.where(~mask_not_na, stripped.astype(str).str.lower()).isin(FAKE_NULL_VALUES)
-        work[col] = stripped.mask(is_fake, np.nan)
+    for col_idx in range(work.shape[1]):
+        s = work.iloc[:, col_idx]
+        if pd.api.types.is_object_dtype(s) or pd.api.types.is_string_dtype(s):
+            mask_not_na = s.notna()
+            stripped = s.where(~mask_not_na, s.astype(str).str.strip())
+            is_fake = stripped.where(~mask_not_na, stripped.astype(str).str.lower()).isin(FAKE_NULL_VALUES)
+            work.iloc[:, col_idx] = stripped.mask(is_fake, np.nan)
     return work
+
+
+def deduplicate_exact_structure(df: pd.DataFrame) -> tuple[pd.DataFrame, Dict[str, Any]]:
+    """Automatically remove 100% identical duplicate columns AND exact duplicate rows BEFORE
+    overview profiling and BEFORE generating the interactive Cleaning Proposal.
+
+    - Exact duplicate columns: both duplicate column names and columns whose entire values
+      match an earlier column 100% row-for-row (treating NaN == NaN).
+    - Exact duplicate rows: 100% identical rows across all remaining columns.
+    """
+    rows_before, cols_before = df.shape
+    work = df.copy()
+    work.columns = [str(c).strip() for c in work.columns]
+
+    # 1. Remove exact duplicate columns (by identical header OR 100% identical values)
+    keep_indices: List[int] = []
+    kept_names: List[str] = []
+    kept_normalized_series: List[pd.Series] = []
+    dropped_dup_cols: List[Dict[str, str]] = []
+
+    for idx in range(work.shape[1]):
+        col_name = work.columns[idx]
+        s_raw = work.iloc[:, idx]
+        # Normalize string whitespace for fair exact-equality comparison
+        if pd.api.types.is_object_dtype(s_raw) or pd.api.types.is_string_dtype(s_raw):
+            s_cmp = s_raw.where(s_raw.isna(), s_raw.astype(str).str.strip())
+        else:
+            s_cmp = s_raw
+
+        duplicate_of: Optional[str] = None
+        for k_name, k_series in zip(kept_names, kept_normalized_series):
+            try:
+                if s_cmp.equals(k_series):
+                    duplicate_of = k_name
+                    break
+                # Also compare as string representation when dtypes differ (e.g. int64 vs float64/str copy)
+                if s_cmp.isna().equals(k_series.isna()):
+                    both_valid = s_cmp.notna()
+                    if not both_valid.any() or (
+                        s_cmp[both_valid].astype(str).reset_index(drop=True)
+                        .equals(k_series[both_valid].astype(str).reset_index(drop=True))
+                    ):
+                        duplicate_of = k_name
+                        break
+            except Exception:
+                continue
+
+        if duplicate_of is not None:
+            dropped_dup_cols.append({"dropped_column": col_name, "duplicate_of": duplicate_of})
+        else:
+            # Guard against duplicate column name with different content
+            final_name = col_name
+            suffix = 2
+            while final_name in kept_names:
+                final_name = f"{col_name}_{suffix}"
+                suffix += 1
+            keep_indices.append(idx)
+            kept_names.append(final_name)
+            kept_normalized_series.append(s_cmp)
+
+    dedup_df = work.iloc[:, keep_indices].copy()
+    dedup_df.columns = kept_names
+
+    # 2. Remove exact duplicate rows
+    dup_rows_count = int(dedup_df.duplicated().sum())
+    if dup_rows_count > 0:
+        dedup_df = dedup_df.drop_duplicates().reset_index(drop=True)
+
+    summary: Dict[str, Any] = {
+        "rows_before_dedup": int(rows_before),
+        "cols_before_dedup": int(cols_before),
+        "rows_after_dedup": int(dedup_df.shape[0]),
+        "cols_after_dedup": int(dedup_df.shape[1]),
+        "dropped_duplicate_columns": dropped_dup_cols,
+        "dropped_duplicate_columns_count": len(dropped_dup_cols),
+        "dropped_duplicate_rows": dup_rows_count,
+    }
+    return dedup_df, summary
 
 
 def diagnose_and_propose_cleaning_plan(
     df: pd.DataFrame,
     dataset_name: str = "dataset",
 ) -> Dict[str, Any]:
-    """Inspect dataset with business rules and generate a Human-in-the-Loop Cleaning Proposal.
-
-    Returns structured recommendations per column + issue type so the Data Analyst can review,
-    modify, and approve before executing `clean_dataframe`.
+    """Auto-remove exact duplicate columns & rows first, then diagnose remaining anomalies
+    (nulls, negative typos, domain-impossible values, financial/KPI outliers) and propose a Cleaning Plan.
     """
-    work = _normalize_raw_strings_preview(df)
+    dedup_df, dedup_summary = deduplicate_exact_structure(df)
+    work = _normalize_raw_strings_preview(dedup_df)
     total_rows = max(len(work), 1)
     id_cols = {c for c in work.columns if is_id_column(work[c], c, len(work))}
     date_cols = {c for c in work.columns if is_date_like_series(work[c], c)[0]}
@@ -87,22 +165,6 @@ def diagnose_and_propose_cleaning_plan(
 
     def _register_default(col: str, category: str, action: str) -> None:
         default_plan.setdefault(col, {})[category] = action
-
-    # Duplicate rows check
-    dup_cnt = int(work.duplicated().sum())
-    if dup_cnt > 0:
-        proposals.append(
-            {
-                "column": "(Toàn bảng)",
-                "issue_type": "duplicate_rows",
-                "affected_count": dup_cnt,
-                "affected_pct": round(dup_cnt / total_rows * 100, 2),
-                "diagnosis": "Lỗi nhập liệu / trùng bản ghi hoàn toàn",
-                "recommended_action": "drop_duplicates",
-                "reasoning": f"Phát hiện {dup_cnt} dòng trùng khớp 100% trên mọi cột; nên xóa để tránh đếm trùng chỉ số.",
-                "alternatives": ["drop_duplicates", "keep"],
-            }
-        )
 
     for col in work.columns:
         s = work[col]
@@ -300,13 +362,15 @@ def diagnose_and_propose_cleaning_plan(
 
     return {
         "dataset_name": dataset_name,
+        "auto_deduplication": dedup_summary,
         "total_rows": int(len(work)),
         "total_cols": int(work.shape[1]),
         "issues_found": len(proposals),
         "proposals": proposals,
         "recommended_cleaning_plan": default_plan,
         "analyst_prompt": (
-            "Hãy xem lại bảng đề xuất làm sạch ở trên và xác nhận phương án cho từng cột "
+            "Hệ thống đã tự động loại bỏ các cột & dòng trùng lặp hoàn toàn trước khi phân tích. "
+            "Hãy xem lại bảng đề xuất làm sạch trên bảng sau khử trùng lặp và xác nhận phương án cho từng cột "
             "(vd: giữ đề xuất mặc định, hay đổi cột cụ thể sang drop_rows / impute_mean / impute_median / impute_mode / abs_value / tag_attention / cap_iqr)."
         ),
     }
@@ -357,11 +421,10 @@ def clean_dataframe(
     Whenever any row has a money/KPI anomaly, typo correction, or flagged outlier, an `Attention_Tag`
     column is added so the Data Analyst can filter and review flagged rows immediately.
     """
-    cleaned = df.copy()
     actions: List[Dict[str, Any]] = []
-    raw_rows, raw_cols = cleaned.shape
+    raw_rows, raw_cols = df.shape
 
-    # Compute intelligent business defaults first, then overlay user-approved plan
+    # Compute intelligent business defaults on the pre-deduplicated dataset, then overlay user-approved plan
     diagnosis = diagnose_and_propose_cleaning_plan(df)
     effective_plan: Dict[str, Any] = dict(diagnosis["recommended_cleaning_plan"])
     if cleaning_plan:
@@ -374,6 +437,7 @@ def clean_dataframe(
                 effective_plan[k] = v
 
     # 1. Strip column names
+    cleaned = df.copy()
     original_cols = cleaned.columns.tolist()
     cleaned.columns = [str(c).strip() for c in cleaned.columns]
     renamed = [(o, n) for o, n in zip(original_cols, cleaned.columns) if o != n]
@@ -386,7 +450,31 @@ def clean_dataframe(
             }
         )
 
-    # 2. Trim string whitespace & convert fake nulls to NaN
+    # 2. Auto-remove exact duplicate columns & exact duplicate rows upfront
+    cleaned, dedup_summary = deduplicate_exact_structure(cleaned)
+    dropped_dup_cols = dedup_summary["dropped_duplicate_columns"]
+    dup_count = dedup_summary["dropped_duplicate_rows"]
+
+    if dropped_dup_cols:
+        pairs_str = ", ".join(f"`{d['dropped_column']}` (= `{d['duplicate_of']}`)" for d in dropped_dup_cols)
+        actions.append(
+            {
+                "step": "Xóa cột trùng lặp hoàn toàn (Auto Pre-Dedup)",
+                "details": f"Đã tự động xóa {len(dropped_dup_cols)} cột trùng lặp 100% giá trị: {pairs_str}.",
+                "affected_count": len(dropped_dup_cols),
+            }
+        )
+
+    if dup_count > 0:
+        actions.append(
+            {
+                "step": "Xóa dòng trùng lặp hoàn toàn (Auto Pre-Dedup)",
+                "details": f"Đã tự động xóa {dup_count} dòng trùng lặp 100% trên toàn bảng.",
+                "affected_count": dup_count,
+            }
+        )
+
+    # 3. Trim string whitespace & convert fake nulls to NaN
     fake_null_hits = 0
     for col in cleaned.select_dtypes(include=["object", "string"]).columns:
         s = cleaned[col]
@@ -406,16 +494,16 @@ def clean_dataframe(
             }
         )
 
-    # 3. Remove exact duplicates (unless explicitly told to keep)
-    dup_count = int(cleaned.duplicated().sum())
-    dup_action = str(effective_plan.get("(Toàn bảng)", {}).get("duplicate_rows", "drop_duplicates")) if isinstance(effective_plan.get("(Toàn bảng)"), dict) else "drop_duplicates"
-    if dup_count > 0 and dup_action != "keep":
+    # Re-check exact duplicate rows revealed after trimming whitespace / fake null normalization
+    extra_dup_rows = int(cleaned.duplicated().sum())
+    if extra_dup_rows > 0:
         cleaned = cleaned.drop_duplicates().reset_index(drop=True)
+        dup_count += extra_dup_rows
         actions.append(
             {
-                "step": "Loại bỏ dòng trùng lặp",
-                "details": f"Đã xóa {dup_count} dòng trùng lặp hoàn toàn.",
-                "affected_count": dup_count,
+                "step": "Loại bỏ dòng trùng lặp sau chuẩn hóa chuỗi",
+                "details": f"Đã xóa thêm {extra_dup_rows} dòng trùng lặp phát sinh sau khi cắt khoảng trắng/null giả.",
+                "affected_count": extra_dup_rows,
             }
         )
 
@@ -726,9 +814,13 @@ def clean_dataframe(
     report: Dict[str, Any] = {
         "rows_before": int(raw_rows),
         "cols_before": int(raw_cols),
+        "rows_after_dedup": int(dedup_summary["rows_after_dedup"]),
+        "cols_after_dedup": int(dedup_summary["cols_after_dedup"]),
         "rows_after": int(cleaned.shape[0]),
         "cols_after": int(cleaned.shape[1]),
-        "duplicates_removed": dup_count if dup_action != "keep" else 0,
+        "duplicate_columns_removed": dropped_dup_cols,
+        "duplicate_columns_removed_count": len(dropped_dup_cols),
+        "duplicates_removed": dup_count,
         "fake_nulls_normalized": fake_null_hits,
         "standardized_date_columns": standardized_dates,
         "imputed_columns": imputed_summary,

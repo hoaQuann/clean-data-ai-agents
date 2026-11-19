@@ -8,10 +8,16 @@ tags: [cleaning, null, outliers, iqr, abs, mean, median, mode, attention_tag]
 
 # Quy trình Data Cleaning theo Tư duy Nghiệp vụ & Cơ chế Hỏi Xác nhận Data Analyst
 
-## 1. Nguyên tắc vàng: Luôn chẩn đoán bản chất nghiệp vụ & Hỏi người dùng trước khi Clean
-Trong chế độ tương tác (Chat), AI Agent **KHÔNG tự ý xóa hay ghi đè dữ liệu ngay**. Luôn thực hiện 2 bước:
-1. Gọi `profile_dataset` và `propose_cleaning_plan` để phân loại từng vấn đề theo **bản chất nghiệp vụ vs lỗi nhập liệu**.
-2. Trình bày **Bảng Đề Xuất Làm Sạch** kèm lập luận và **hỏi xác nhận Data Analyst** trước khi gọi `clean_dataset(cleaning_plan_json=...)` (trừ khi người dùng yêu cầu rõ chạy tự động ngay).
+## 1. Nguyên tắc vàng: Tự động Khử trùng lặp hoàn toàn → Chẩn đoán nghiệp vụ → Hỏi người dùng trước khi Clean
+1. **Bước 0 — Tự động khử trùng lặp hoàn toàn (Auto Pre-Deduplication)**:
+   - Trước khi thống kê tổng quan và trước khi gửi đề xuất làm sạch, hệ thống **tự động loại bỏ hoàn toàn**:
+     - Các **cột bị trùng lặp 100% giá trị** (giữ lại cột đầu tiên).
+     - Các **dòng bị trùng lặp 100%** trên toàn bảng.
+   - Mọi bảng thống kê cấu trúc tổng quan (`.info()`, `.describe()`, `.describe('O')`, số dòng/cột, tỷ lệ null) đều được tính trên **bảng đã sau khử trùng lặp**.
+2. **Bước 1 — Chẩn đoán & Đề xuất (`profile_dataset` + `propose_cleaning_plan`)**:
+   - Trong chế độ tương tác (Chat), AI Agent **KHÔNG tự ý xóa dòng null hay ghi đè ngoại lai ngay**. Luôn phân loại từng vấn đề còn lại theo **bản chất nghiệp vụ vs lỗi nhập liệu**.
+3. **Bước 2 — Hỏi xác nhận Data Analyst**:
+   - Trình bày bảng cấu trúc tổng quan sau khử trùng lặp + **Bảng Đề Xuất Làm Sạch** kèm lập luận và **hỏi xác nhận Data Analyst** trước khi gọi `clean_dataset(cleaning_plan_json=...)` (trừ khi người dùng yêu cầu rõ chạy tự động ngay).
 
 ## 2. Phân biệt Ngoại lai Bản chất (Business-Valid) vs Lỗi nhập liệu (Data-Entry Error)
 - **Ngoại lai mang bản chất nghiệp vụ (KHÔNG xóa bừa bãi)**:

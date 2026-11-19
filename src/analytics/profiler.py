@@ -166,52 +166,79 @@ def detect_outliers_summary(df: pd.DataFrame) -> List[Dict[str, Any]]:
     return results
 
 
-def profile_dataframe(df: pd.DataFrame, dataset_name: str = "dataset") -> Dict[str, Any]:
-    """Run .info(), .describe(), .describe('O'), null check, duplicates, and outlier scan."""
+def profile_dataframe(
+    df: pd.DataFrame,
+    dataset_name: str = "dataset",
+    auto_deduplicate: bool = True,
+) -> Dict[str, Any]:
+    """Run .info(), .describe(), .describe('O'), null check, and outlier scan.
+
+    When `auto_deduplicate=True` (default), exact duplicate columns (100% identical values)
+    and exact duplicate rows are automatically removed FIRST so all overview statistics
+    reflect the post-deduplication table.
+    """
+    dedup_summary: Dict[str, Any] = {
+        "rows_before_dedup": int(df.shape[0]),
+        "cols_before_dedup": int(df.shape[1]),
+        "rows_after_dedup": int(df.shape[0]),
+        "cols_after_dedup": int(df.shape[1]),
+        "dropped_duplicate_columns": [],
+        "dropped_duplicate_columns_count": 0,
+        "dropped_duplicate_rows": 0,
+    }
+    work_df = df
+    if auto_deduplicate:
+        from src.analytics.cleaner import deduplicate_exact_structure
+
+        work_df, dedup_summary = deduplicate_exact_structure(df)
+
     info_buf = io.StringIO()
-    df.info(buf=info_buf)
+    work_df.info(buf=info_buf)
     info_str = info_buf.getvalue()
 
-    num_cols = df.select_dtypes(include=[np.number]).columns.tolist()
-    obj_cols = df.select_dtypes(include=["object", "string", "category", "bool"]).columns.tolist()
+    num_cols = work_df.select_dtypes(include=[np.number]).columns.tolist()
+    obj_cols = work_df.select_dtypes(include=["object", "string", "category", "bool"]).columns.tolist()
 
     describe_numeric = (
-        df[num_cols].describe().round(4).reset_index().rename(columns={"index": "stat"}).to_dict(orient="records")
+        work_df[num_cols].describe().round(4).reset_index().rename(columns={"index": "stat"}).to_dict(orient="records")
         if num_cols
         else []
     )
     describe_categorical = (
-        df[obj_cols].astype(str).describe().reset_index().rename(columns={"index": "stat"}).to_dict(orient="records")
+        work_df[obj_cols].astype(str).describe().reset_index().rename(columns={"index": "stat"}).to_dict(orient="records")
         if obj_cols
         else []
     )
 
     null_summary = []
-    for col in df.columns:
-        null_cnt = int(df[col].isna().sum())
+    for col in work_df.columns:
+        null_cnt = int(work_df[col].isna().sum())
         null_summary.append(
             {
                 "column": col,
-                "dtype": str(df[col].dtype),
-                "powerbi_type": infer_powerbi_type(df[col], col),
-                "non_null": int(df[col].notna().sum()),
+                "dtype": str(work_df[col].dtype),
+                "powerbi_type": infer_powerbi_type(work_df[col], col),
+                "non_null": int(work_df[col].notna().sum()),
                 "null_count": null_cnt,
-                "null_pct": round(null_cnt / max(len(df), 1) * 100, 2),
-                "nunique": int(df[col].nunique(dropna=True)),
+                "null_pct": round(null_cnt / max(len(work_df), 1) * 100, 2),
+                "nunique": int(work_df[col].nunique(dropna=True)),
             }
         )
 
-    date_columns = [c for c in df.columns if is_date_like_series(df[c], c)[0]]
-    id_columns = [c for c in df.columns if is_id_column(df[c], c, len(df))]
-    outliers = detect_outliers_summary(df)
+    date_columns = [c for c in work_df.columns if is_date_like_series(work_df[c], c)[0]]
+    id_columns = [c for c in work_df.columns if is_id_column(work_df[c], c, len(work_df))]
+    outliers = detect_outliers_summary(work_df)
 
     return {
         "dataset_name": dataset_name,
-        "rows": int(df.shape[0]),
-        "columns": int(df.shape[1]),
-        "column_names": df.columns.tolist(),
-        "duplicate_rows": int(df.duplicated().sum()),
-        "total_null_cells": int(df.isna().sum().sum()),
+        "stats_basis": "post_deduplication" if auto_deduplicate else "raw",
+        "deduplication_summary": dedup_summary,
+        "rows": int(work_df.shape[0]),
+        "columns": int(work_df.shape[1]),
+        "column_names": work_df.columns.tolist(),
+        "duplicate_rows": int(dedup_summary["dropped_duplicate_rows"]),
+        "duplicate_columns_removed": dedup_summary["dropped_duplicate_columns"],
+        "total_null_cells": int(work_df.isna().sum().sum()),
         "info_text": info_str,
         "describe_numeric": describe_numeric,
         "describe_categorical": describe_categorical,
