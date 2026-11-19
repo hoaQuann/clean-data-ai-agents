@@ -14,19 +14,44 @@ from typing import Any, Dict, List, Optional
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
 import numpy as np
 import pandas as pd
 import seaborn as sns
 
 from src.analytics.profiler import detect_outliers_summary, is_date_like_series, is_id_column
 
-# Clean, modern publication styling
+# Luxury Minimalist Monochrome Editorial Styling (Adelaide font preferred)
 sns.set_theme(style="whitegrid", context="notebook")
-plt.rcParams["figure.dpi"] = 140
-plt.rcParams["savefig.dpi"] = 140
-plt.rcParams["axes.titlesize"] = 13
+plt.rcParams["font.family"] = "sans-serif"
+plt.rcParams["font.sans-serif"] = ["Adelaide", "DejaVu Sans", "Segoe UI", "Arial"]
+plt.rcParams["figure.dpi"] = 150
+plt.rcParams["savefig.dpi"] = 150
+plt.rcParams["figure.facecolor"] = "#FFFFFF"
+plt.rcParams["axes.facecolor"] = "#FFFFFF"
+plt.rcParams["axes.edgecolor"] = "#CCCCCC"
+plt.rcParams["axes.linewidth"] = 0.8
+plt.rcParams["grid.color"] = "#EBEBEB"
+plt.rcParams["grid.linewidth"] = 0.6
+plt.rcParams["text.color"] = "#111111"
+plt.rcParams["axes.labelcolor"] = "#262626"
+plt.rcParams["xtick.color"] = "#333333"
+plt.rcParams["ytick.color"] = "#333333"
+plt.rcParams["axes.titlesize"] = 12.5
 plt.rcParams["axes.titleweight"] = "bold"
-plt.rcParams["axes.labelsize"] = 10
+plt.rcParams["axes.labelsize"] = 9.5
+
+MONO_HEATMAP_CMAP = LinearSegmentedColormap.from_list(
+    "editorial_mono", ["#D9D9D9", "#FFFFFF", "#1A1A1A"]
+)
+
+
+def _monochrome_bar_palette(n: int) -> List[str]:
+    """Return a sleek dark-to-light charcoal gradient for n bars."""
+    if n <= 1:
+        return ["#111111"]
+    shades = np.linspace(0x14, 0xA8, n).astype(int)
+    return [f"#{v:02x}{v:02x}{v:02x}" for v in shades]
 
 
 def _select_analysis_columns(df: pd.DataFrame) -> Dict[str, Any]:
@@ -86,15 +111,17 @@ def generate_eda_charts(
             mask=mask,
             annot=True,
             fmt=".2f",
-            cmap="RdBu_r",
+            cmap=MONO_HEATMAP_CMAP,
             center=0,
             vmin=-1,
             vmax=1,
-            linewidths=0.6,
+            linewidths=0.8,
+            linecolor="#F0F0F0",
             square=True,
+            cbar_kws={"shrink": 0.82},
             ax=ax,
         )
-        ax.set_title(f"Correlation Heatmap — {dataset_name}")
+        ax.set_title(f"Correlation Heatmap — {dataset_name}", pad=12)
         plt.tight_layout()
         p1 = out_path / "01_correlation_heatmap.png"
         fig.savefig(p1, bbox_inches="tight")
@@ -140,11 +167,11 @@ def generate_eda_charts(
             .head(10)
         )
 
-        fig, ax = plt.subplots(figsize=(9, 5))
+        fig, ax = plt.subplots(figsize=(9, 4.8))
         bars = sns.barplot(
             x=grouped.index.astype(str),
             y=grouped["sum"].values,
-            palette="Blues_r",
+            palette=_monochrome_bar_palette(len(grouped)),
             hue=grouped.index.astype(str),
             legend=False,
             ax=ax,
@@ -156,14 +183,17 @@ def generate_eda_charts(
                 (p.get_x() + p.get_width() / 2.0, h),
                 ha="center",
                 va="bottom",
-                fontsize=9,
+                fontsize=8.8,
                 fontweight="bold",
-                xytext=(0, 3),
+                color="#111111",
+                xytext=(0, 4),
                 textcoords="offset points",
             )
-        ax.set_title(f"Phân bổ tổng `{metric_col}` theo `{cat_col}` (Bar Chart)")
+        ax.set_title(f"Phân bổ tổng {metric_col} theo {cat_col}", pad=12)
         ax.set_xlabel(cat_col)
         ax.set_ylabel(f"Tổng {metric_col}")
+        ax.xaxis.grid(False)
+        sns.despine(ax=ax, top=True, right=True)
         plt.xticks(rotation=25, ha="right")
         plt.tight_layout()
         p2 = out_path / "02_bar_distribution.png"
@@ -213,25 +243,39 @@ def generate_eda_charts(
             y_vals = trend[metric_col].values[:50]
             x_axis_name = "Thứ tự bản ghi"
 
-        ax.plot(x_labels, y_vals, marker="o", linewidth=2.4, color="#1f77b4", label=f"Tổng {metric_col}")
+        ax.plot(
+            x_labels,
+            y_vals,
+            marker="o",
+            markersize=5.5,
+            markerfacecolor="#FFFFFF",
+            markeredgecolor="#111111",
+            markeredgewidth=1.8,
+            linewidth=2.2,
+            color="#111111",
+            label=f"Tổng {metric_col}",
+        )
         mean_val = float(np.mean(y_vals)) if len(y_vals) else 0.0
-        ax.axhline(mean_val, color="#e67e22", linestyle="--", linewidth=1.4, label=f"Trung bình ({mean_val:,.1f})")
-        ax.fill_between(range(len(x_labels)), y_vals, alpha=0.12, color="#1f77b4")
+        ax.axhline(mean_val, color="#737373", linestyle="--", linewidth=1.3, label=f"Trung bình ({mean_val:,.1f})")
+        ax.fill_between(range(len(x_labels)), y_vals, alpha=0.06, color="#111111")
 
         for idx, val in enumerate(y_vals):
             ax.annotate(
                 f"{val:,.0f}",
                 (idx, val),
                 textcoords="offset points",
-                xytext=(0, 7),
+                xytext=(0, 8),
                 ha="center",
-                fontsize=8.5,
+                fontsize=8.2,
+                color="#262626",
             )
 
-        ax.set_title(f"Biểu đồ đường: Biến động `{metric_col}` theo {x_axis_name}")
+        ax.set_title(f"Biến động {metric_col} theo {x_axis_name}", pad=12)
         ax.set_xlabel(x_axis_name)
         ax.set_ylabel(f"Tổng {metric_col}")
-        ax.legend()
+        ax.xaxis.grid(False)
+        ax.legend(frameon=False)
+        sns.despine(ax=ax, top=True, right=True)
         plt.xticks(rotation=30, ha="right")
         plt.tight_layout()
         p3 = out_path / "03_line_trend.png"
@@ -281,14 +325,23 @@ def generate_eda_charts(
             sns.boxplot(
                 y=df[col].dropna(),
                 ax=ax,
-                color="#5dade2",
-                flierprops={"marker": "o", "markerfacecolor": "#e74c3c", "markersize": 5, "alpha": 0.75},
+                color="#E5E5E5",
+                linecolor="#111111",
+                linewidth=1.3,
+                flierprops={
+                    "marker": "o",
+                    "markerfacecolor": "#111111",
+                    "markeredgecolor": "#111111",
+                    "markersize": 4.5,
+                    "alpha": 0.8,
+                },
             )
             info = outlier_stats.get(col)
             out_cnt = info["iqr_outlier_count"] if info else 0
             out_pct = info["iqr_outlier_pct"] if info else 0.0
-            ax.set_title(f"{col}\n(Outliers IQR: {out_cnt} | {out_pct}%)")
+            ax.set_title(f"{col}\nOutliers IQR: {out_cnt} ({out_pct}%)", fontsize=10.5)
             ax.set_ylabel(col)
+            sns.despine(ax=ax, top=True, right=True)
             if out_cnt > 0:
                 outlier_notes.append(f"`{col}` ({out_cnt} điểm, {out_pct}%)")
 
@@ -334,45 +387,59 @@ def generate_eda_charts(
         x = np.arange(len(combo))
         labels = combo.index.astype(str).tolist()
 
-        fig, ax1 = plt.subplots(figsize=(9.5, 5.2))
-        bars = ax1.bar(x, combo["metric_bar"].values, color="#3498db", alpha=0.82, width=0.55, label=f"Tổng {m1} (Cột)")
+        fig, ax1 = plt.subplots(figsize=(9.5, 5.0))
+        ax1.bar(
+            x,
+            combo["metric_bar"].values,
+            color="#BFBFBF",
+            edgecolor="#8C8C8C",
+            linewidth=0.6,
+            width=0.52,
+            label=f"Tổng {m1} (Cột)",
+        )
         ax1.set_xlabel(feature_col)
-        ax1.set_ylabel(f"Tổng {m1}", color="#1f618d", fontweight="bold")
-        ax1.tick_params(axis="y", labelcolor="#1f618d")
+        ax1.set_ylabel(f"Tổng {m1}", color="#404040", fontweight="bold")
+        ax1.tick_params(axis="y", labelcolor="#404040")
         ax1.set_xticks(x)
         ax1.set_xticklabels(labels, rotation=25, ha="right")
+        ax1.xaxis.grid(False)
+        ax1.spines["top"].set_visible(False)
 
         ax2 = ax1.twinx()
         ax2.plot(
             x,
             combo["metric_line"].values,
-            color="#e74c3c",
+            color="#111111",
             marker="D",
-            linewidth=2.4,
-            markersize=6.5,
+            markerfacecolor="#FFFFFF",
+            markeredgecolor="#111111",
+            markeredgewidth=1.8,
+            linewidth=2.3,
+            markersize=6.0,
             label=f"TB {m2} (Đường)",
         )
-        ax2.set_ylabel(f"Trung bình {m2}", color="#c0392b", fontweight="bold")
-        ax2.tick_params(axis="y", labelcolor="#c0392b")
+        ax2.set_ylabel(f"Trung bình {m2}", color="#111111", fontweight="bold")
+        ax2.tick_params(axis="y", labelcolor="#111111")
         ax2.grid(False)
+        ax2.spines["top"].set_visible(False)
 
         for idx, val in enumerate(combo["metric_line"].values):
             ax2.annotate(
                 f"{val:,.2f}",
                 (idx, val),
                 textcoords="offset points",
-                xytext=(0, 8),
+                xytext=(0, 9),
                 ha="center",
-                fontsize=8.5,
-                color="#c0392b",
+                fontsize=8.3,
+                color="#111111",
                 fontweight="bold",
             )
 
         # Combined legend
         h1, l1 = ax1.get_legend_handles_labels()
         h2, l2 = ax2.get_legend_handles_labels()
-        ax1.legend(h1 + h2, l1 + l2, loc="upper right")
-        ax1.set_title(f"Biểu đồ kết hợp Cột-Đường: Tổng `{m1}` vs TB `{m2}` theo `{feature_col}`")
+        ax1.legend(h1 + h2, l1 + l2, loc="upper right", frameon=False)
+        ax1.set_title(f"So sánh tổng {m1} & trung bình {m2} theo {feature_col}", pad=12)
         plt.tight_layout()
         p5 = out_path / "05_combo_bar_line.png"
         fig.savefig(p5, bbox_inches="tight")

@@ -22,6 +22,23 @@ from openpyxl.utils import get_column_letter
 
 from src.llm.factory import get_pro_llm, has_valid_api_key
 
+REPORT_FONT_FAMILY = "Adelaide"
+
+# Editorial Monochrome Palette (Luxury Minimalist)
+MONO_INK_HEX = "111111"        # Deep obsidian (Title, H1, table headers, bullets)
+MONO_CHARCOAL_HEX = "262626"   # Charcoal (H2, strong labels)
+MONO_BODY_HEX = "333333"       # Graphite body copy
+MONO_MUTED_HEX = "666666"      # Muted ash (metadata, captions)
+MONO_BORDER_HEX = "D9D9D9"     # Hairline border
+MONO_SURFACE_HEX = "F5F5F5"    # Soft neutral tint (alternating rows, callouts)
+MONO_WHITE_HEX = "FFFFFF"      # Pure white
+
+MONO_INK_RGB = RGBColor(0x11, 0x11, 0x11)
+MONO_CHARCOAL_RGB = RGBColor(0x26, 0x26, 0x26)
+MONO_BODY_RGB = RGBColor(0x33, 0x33, 0x33)
+MONO_MUTED_RGB = RGBColor(0x66, 0x66, 0x66)
+MONO_WHITE_RGB = RGBColor(0xFF, 0xFF, 0xFF)
+
 
 def _records_to_markdown(records: List[Dict[str, Any]], max_rows: int = 50) -> str:
     if not records:
@@ -138,13 +155,13 @@ def _export_excel_documentation(
     # Remove default sheet
     wb.remove(wb.active)
 
-    header_fill = PatternFill(start_color="0F2744", end_color="0F2744", fill_type="solid")
-    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-    alt_fill = PatternFill(start_color="D9EEF8", end_color="D9EEF8", fill_type="solid")
-    white_fill = PatternFill(start_color="FFFFFF", end_color="FFFFFF", fill_type="solid")
-    body_font = Font(name="Calibri", size=10.5, color="111827")
-    thin_side = Side(border_style="thin", color="CBD5E1")
-    cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+    header_fill = PatternFill(start_color=MONO_INK_HEX, end_color=MONO_INK_HEX, fill_type="solid")
+    header_font = Font(name=REPORT_FONT_FAMILY, size=10.5, bold=True, color=MONO_WHITE_HEX)
+    alt_fill = PatternFill(start_color=MONO_SURFACE_HEX, end_color=MONO_SURFACE_HEX, fill_type="solid")
+    white_fill = PatternFill(start_color=MONO_WHITE_HEX, end_color=MONO_WHITE_HEX, fill_type="solid")
+    body_font = Font(name=REPORT_FONT_FAMILY, size=10, color=MONO_BODY_HEX)
+    thin_side = Side(border_style="thin", color=MONO_BORDER_HEX)
+    cell_border = Border(top=thin_side, bottom=thin_side)
 
     def write_styled_sheet(sheet_name: str, df_data: pd.DataFrame) -> None:
         ws = wb.create_sheet(title=sheet_name[:31])
@@ -223,17 +240,136 @@ def _docx_set_cell_shading(cell, hex_color: str) -> None:
     tc_pr.append(shd)
 
 
-def _docx_set_table_borders(table, border_color: str = "CBD5E1") -> None:
+def _docx_set_cell_margins(cell, top: int = 90, bottom: int = 90, left: int = 120, right: int = 120) -> None:
+    tc_pr = cell._tc.get_or_add_tcPr()
+    tc_mar = OxmlElement("w:tcMar")
+    for side, val in (("top", top), ("bottom", bottom), ("left", left), ("right", right)):
+        node = OxmlElement(f"w:{side}")
+        node.set(qn("w:w"), str(val))
+        node.set(qn("w:type"), "dxa")
+        tc_mar.append(node)
+    tc_pr.append(tc_mar)
+
+
+def _docx_apply_font(
+    run,
+    font_name: str = REPORT_FONT_FAMILY,
+    size_pt: float | None = None,
+    bold: bool | None = None,
+    italic: bool | None = None,
+    color_rgb: RGBColor | None = None,
+) -> None:
+    """Explicitly apply font across ASCII, HAnsi, EastAsia and CS scripts for full Word compatibility."""
+    run.font.name = font_name
+    if size_pt is not None:
+        run.font.size = Pt(size_pt)
+    if bold is not None:
+        run.bold = bold
+    if italic is not None:
+        run.italic = italic
+    if color_rgb is not None:
+        run.font.color.rgb = color_rgb
+
+    r_pr = run._r.get_or_add_rPr()
+    r_fonts = r_pr.find(qn("w:rFonts"))
+    if r_fonts is None:
+        r_fonts = OxmlElement("w:rFonts")
+        r_pr.insert(0, r_fonts)
+    for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
+        r_fonts.set(qn(attr), font_name)
+
+
+def _docx_set_paragraph_bottom_border(paragraph, color_hex: str = MONO_INK_HEX, sz: str = "8") -> None:
+    p_pr = paragraph._p.get_or_add_pPr()
+    p_bdr = OxmlElement("w:pBdr")
+    bottom = OxmlElement("w:bottom")
+    bottom.set(qn("w:val"), "single")
+    bottom.set(qn("w:sz"), sz)
+    bottom.set(qn("w:space"), "4")
+    bottom.set(qn("w:color"), color_hex)
+    p_bdr.append(bottom)
+    p_pr.append(p_bdr)
+
+
+def _docx_set_editorial_table_borders(table, border_color: str = MONO_BORDER_HEX) -> None:
+    """Minimalist editorial table borders: clean horizontal hairlines, no heavy vertical gridlines."""
     tbl_pr = table._tbl.tblPr
     borders = OxmlElement("w:tblBorders")
-    for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+    for edge in ("top", "bottom", "insideH"):
         el = OxmlElement(f"w:{edge}")
         el.set(qn("w:val"), "single")
-        el.set(qn("w:sz"), "4")
+        el.set(qn("w:sz"), "6" if edge in ("top", "bottom") else "4")
         el.set(qn("w:space"), "0")
-        el.set(qn("w:color"), border_color)
+        el.set(qn("w:color"), MONO_INK_HEX if edge in ("top", "bottom") else border_color)
+        borders.append(el)
+    for edge in ("left", "right", "insideV"):
+        el = OxmlElement(f"w:{edge}")
+        el.set(qn("w:val"), "none")
         borders.append(el)
     tbl_pr.append(borders)
+
+
+def _docx_add_monochrome_bullet(
+    doc: DocxDocument,
+    text: str,
+    lead_in: str = "",
+    size_pt: float = 10.0,
+) -> None:
+    """Add a crisp monochrome editorial bullet with minimalist square marker and tight alignment."""
+    p = doc.add_paragraph()
+    pf = p.paragraph_format
+    pf.left_indent = Inches(0.24)
+    pf.first_line_indent = Inches(-0.16)
+    pf.space_before = Pt(1.5)
+    pf.space_after = Pt(4)
+    pf.line_spacing = 1.25
+
+    marker = p.add_run("▪  ")
+    _docx_apply_font(marker, REPORT_FONT_FAMILY, size_pt=size_pt - 1.5, bold=False, color_rgb=MONO_INK_RGB)
+
+    if lead_in:
+        r_lead = p.add_run(lead_in)
+        _docx_apply_font(r_lead, REPORT_FONT_FAMILY, size_pt=size_pt, bold=True, color_rgb=MONO_INK_RGB)
+
+    r_body = p.add_run(text)
+    _docx_apply_font(r_body, REPORT_FONT_FAMILY, size_pt=size_pt, bold=False, color_rgb=MONO_BODY_RGB)
+
+
+def _docx_add_insight_box(doc: DocxDocument, label: str, text: str) -> None:
+    """Minimalist monochrome callout bar (soft neutral surface + thick obsidian left hairline)."""
+    tbl = doc.add_table(rows=1, cols=1)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    cell = tbl.rows[0].cells[0]
+    _docx_set_cell_shading(cell, MONO_SURFACE_HEX)
+    _docx_set_cell_margins(cell, top=110, bottom=110, left=180, right=160)
+
+    # Thick obsidian left accent border, no other borders
+    tc_pr = cell._tc.get_or_add_tcPr()
+    tc_bdr = OxmlElement("w:tcBorders")
+    left = OxmlElement("w:left")
+    left.set(qn("w:val"), "single")
+    left.set(qn("w:sz"), "18")
+    left.set(qn("w:space"), "0")
+    left.set(qn("w:color"), MONO_INK_HEX)
+    tc_bdr.append(left)
+    for edge in ("top", "bottom", "right"):
+        el = OxmlElement(f"w:{edge}")
+        el.set(qn("w:val"), "none")
+        tc_bdr.append(el)
+    tc_pr.append(tc_bdr)
+
+    p = cell.paragraphs[0]
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(0)
+    p.paragraph_format.line_spacing = 1.28
+    r_lbl = p.add_run(label)
+    _docx_apply_font(r_lbl, REPORT_FONT_FAMILY, size_pt=9.5, bold=True, color_rgb=MONO_INK_RGB)
+    r_txt = p.add_run(text)
+    _docx_apply_font(r_txt, REPORT_FONT_FAMILY, size_pt=9.5, bold=False, color_rgb=MONO_BODY_RGB)
+
+    spacer = doc.add_paragraph()
+    spacer.paragraph_format.space_before = Pt(0)
+    spacer.paragraph_format.space_after = Pt(4)
 
 
 def _docx_add_styled_table(
@@ -243,51 +379,62 @@ def _docx_add_styled_table(
     font_size_pt: float = 8.5,
 ) -> None:
     if not records:
-        p = doc.add_paragraph("_(Không có dữ liệu)_")
-        p.runs[0].italic = True
+        p = doc.add_paragraph()
+        r = p.add_run("(Không có dữ liệu)")
+        _docx_apply_font(r, REPORT_FONT_FAMILY, size_pt=9.5, italic=True, color_rgb=MONO_MUTED_RGB)
         return
 
     headers = list(records[0].keys())
     display_rows = records[:max_rows]
     table = doc.add_table(rows=1 + len(display_rows), cols=len(headers))
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    _docx_set_table_borders(table)
+    _docx_set_editorial_table_borders(table)
 
-    # Header row (Dark Navy #0F2744)
+    # Header row (Obsidian #111111 + White Adelaide text)
     hdr_cells = table.rows[0].cells
     for col_idx, col_name in enumerate(headers):
         cell = hdr_cells[col_idx]
-        _docx_set_cell_shading(cell, "0F2744")
+        _docx_set_cell_shading(cell, MONO_INK_HEX)
+        _docx_set_cell_margins(cell, top=80, bottom=80, left=100, right=100)
         p = cell.paragraphs[0]
-        p.paragraph_format.space_before = Pt(3)
-        p.paragraph_format.space_after = Pt(3)
+        p.paragraph_format.space_before = Pt(1)
+        p.paragraph_format.space_after = Pt(1)
         run = p.add_run(str(col_name))
-        run.bold = True
-        run.font.name = "Calibri"
-        run.font.size = Pt(font_size_pt)
-        run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+        _docx_apply_font(run, REPORT_FONT_FAMILY, size_pt=font_size_pt, bold=True, color_rgb=MONO_WHITE_RGB)
 
-    # Body rows (alternating #E6F4FB and #FFFFFF)
+    # Body rows (alternating #F5F5F5 and #FFFFFF)
     for row_idx, rec in enumerate(display_rows, start=1):
         row_cells = table.rows[row_idx].cells
-        bg = "E6F4FB" if row_idx % 2 == 1 else "FFFFFF"
+        bg = MONO_SURFACE_HEX if row_idx % 2 == 1 else MONO_WHITE_HEX
         for col_idx, col_name in enumerate(headers):
             cell = row_cells[col_idx]
             _docx_set_cell_shading(cell, bg)
+            _docx_set_cell_margins(cell, top=65, bottom=65, left=100, right=100)
             p = cell.paragraphs[0]
-            p.paragraph_format.space_before = Pt(2)
-            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.space_before = Pt(1)
+            p.paragraph_format.space_after = Pt(1)
             val = rec.get(col_name, "")
             run = p.add_run("" if val is None else str(val))
-            run.font.name = "Calibri"
-            run.font.size = Pt(font_size_pt)
-            run.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
+            _docx_apply_font(run, REPORT_FONT_FAMILY, size_pt=font_size_pt, bold=False, color_rgb=MONO_BODY_RGB)
 
-    doc.add_paragraph()
+    spacer = doc.add_paragraph()
+    spacer.paragraph_format.space_before = Pt(0)
+    spacer.paragraph_format.space_after = Pt(4)
 
 
 def _strip_md_bold(text: str) -> str:
     return text.replace("**", "").replace("`", "")
+
+
+def _split_bullet_lead(bullet_md: str) -> tuple[str, str]:
+    """Extract optional bold lead-in '**Title**: body' cleanly for crisp monochrome bullets."""
+    clean = bullet_md.replace("`", "").strip()
+    if clean.startswith("**") and "**" in clean[2:]:
+        end_idx = clean.find("**", 2)
+        lead = clean[2:end_idx].strip()
+        rest = clean[end_idx + 2 :].lstrip(" :–—-").strip()
+        return f"{lead}: ", rest
+    return "", _strip_md_bold(clean)
 
 
 def _export_docx_report(
@@ -301,71 +448,107 @@ def _export_docx_report(
     feature_groups: List[Dict[str, Any]],
     star_schema: Dict[str, Any],
 ) -> Path:
-    """Export a professionally styled Microsoft Word (.docx) report with embedded EDA charts & Power BI tables."""
+    """Export a luxury minimalist monochrome Word (.docx) report in Adelaide font with embedded EDA charts."""
     doc = DocxDocument()
 
-    # Configure clean page margins
+    # Balanced editorial page margins
     for section in doc.sections:
-        section.top_margin = Inches(0.7)
-        section.bottom_margin = Inches(0.7)
-        section.left_margin = Inches(0.7)
-        section.right_margin = Inches(0.7)
+        section.top_margin = Inches(0.75)
+        section.bottom_margin = Inches(0.75)
+        section.left_margin = Inches(0.75)
+        section.right_margin = Inches(0.75)
 
     normal_style = doc.styles["Normal"]
-    normal_style.font.name = "Calibri"
-    normal_style.font.size = Pt(10.5)
-    normal_style.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
+    normal_style.font.name = REPORT_FONT_FAMILY
+    normal_style.font.size = Pt(10)
+    normal_style.font.color.rgb = MONO_BODY_RGB
+    r_pr = normal_style._element.get_or_add_rPr()
+    r_fonts = r_pr.find(qn("w:rFonts"))
+    if r_fonts is None:
+        r_fonts = OxmlElement("w:rFonts")
+        r_pr.insert(0, r_fonts)
+    for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
+        r_fonts.set(qn(attr), REPORT_FONT_FAMILY)
 
     def add_section_heading(text: str, level: int = 1) -> None:
-        h = doc.add_heading(text, level=level)
-        for run in h.runs:
-            run.font.name = "Calibri"
-            run.font.color.rgb = RGBColor(0x0F, 0x27, 0x44) if level == 1 else RGBColor(0x1E, 0x40, 0xAF)
+        p = doc.add_paragraph()
+        pf = p.paragraph_format
+        if level == 1:
+            pf.space_before = Pt(16)
+            pf.space_after = Pt(8)
+            pf.keep_with_next = True
+            run = p.add_run(text.upper())
+            _docx_apply_font(run, REPORT_FONT_FAMILY, size_pt=12.5, bold=True, color_rgb=MONO_INK_RGB)
+            _docx_set_paragraph_bottom_border(p, color_hex=MONO_INK_HEX, sz="8")
+        else:
+            pf.space_before = Pt(11)
+            pf.space_after = Pt(5)
+            pf.keep_with_next = True
+            run = p.add_run(text)
+            _docx_apply_font(run, REPORT_FONT_FAMILY, size_pt=10.5, bold=True, color_rgb=MONO_CHARCOAL_RGB)
 
-    # Title Banner
-    title_p = doc.add_heading(f"BÁO CÁO PHÂN TÍCH DỮ LIỆU, EDA & POWER BI MODEL — {dataset_name}", level=0)
-    for run in title_p.runs:
-        run.font.name = "Calibri"
-        run.font.color.rgb = RGBColor(0x0F, 0x27, 0x44)
-        run.font.size = Pt(18)
+    # Editorial Title Header
+    kicker_p = doc.add_paragraph()
+    kicker_p.paragraph_format.space_before = Pt(0)
+    kicker_p.paragraph_format.space_after = Pt(2)
+    r_kicker = kicker_p.add_run("EXECUTIVE DATA & POWER BI MODEL REPORT")
+    _docx_apply_font(r_kicker, REPORT_FONT_FAMILY, size_pt=8.5, bold=True, color_rgb=MONO_MUTED_RGB)
 
-    meta_p = doc.add_paragraph(
-        f"Ngày tạo báo cáo: {generated_at}  |  Tự động hóa bởi AI Data Analyst Agent (LangChain + Google Gemini)"
+    title_p = doc.add_paragraph()
+    title_p.paragraph_format.space_before = Pt(0)
+    title_p.paragraph_format.space_after = Pt(6)
+    r_title = title_p.add_run(f"Báo Cáo Phân Tích Dữ Liệu, EDA & Star Schema — {dataset_name}")
+    _docx_apply_font(r_title, REPORT_FONT_FAMILY, size_pt=17.5, bold=True, color_rgb=MONO_INK_RGB)
+    _docx_set_paragraph_bottom_border(title_p, color_hex=MONO_INK_HEX, sz="14")
+
+    meta_p = doc.add_paragraph()
+    meta_p.paragraph_format.space_before = Pt(2)
+    meta_p.paragraph_format.space_after = Pt(12)
+    r_meta = meta_p.add_run(
+        f"Ngày xuất: {generated_at}   |   Hệ thống: AI Data Analyst Agent (LangChain · Google Gemini)"
     )
-    meta_p.runs[0].italic = True
-    meta_p.runs[0].font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
-    meta_p.runs[0].font.size = Pt(9.5)
+    _docx_apply_font(r_meta, REPORT_FONT_FAMILY, size_pt=9.0, italic=True, color_rgb=MONO_MUTED_RGB)
 
     # 1. Executive Insights
-    add_section_heading("1. Tóm tắt điều hành & Insights chính (Executive Insights)", level=1)
+    add_section_heading("1. Tóm tắt điều hành & Insights chính", level=1)
     for bullet in insights.get("overview_bullets", []):
-        p = doc.add_paragraph(style="List Bullet")
-        p.add_run(_strip_md_bold(bullet))
+        lead, body = _split_bullet_lead(bullet)
+        _docx_add_monochrome_bullet(doc, text=body, lead_in=lead)
 
     # 2. EDA Charts & Paired Insights
     add_section_heading("2. Kết quả EDA Trực quan hóa & Insights kèm Biểu đồ", level=1)
     for idx, item in enumerate(insights.get("chart_insights", []), start=1):
         add_section_heading(f"2.{idx}. {item['title']}", level=2)
-        ins_p = doc.add_paragraph()
-        lbl = ins_p.add_run("Insight rút ra: ")
-        lbl.bold = True
-        lbl.font.color.rgb = RGBColor(0x1E, 0x40, 0xAF)
-        ins_p.add_run(_strip_md_bold(item.get("insight", "")))
+        _docx_add_insight_box(doc, label="Insight chính — ", text=_strip_md_bold(item.get("insight", "")))
 
         chart_file = Path(item.get("file_path", ""))
         if chart_file.exists():
             pic_p = doc.add_paragraph()
+            pic_p.paragraph_format.space_before = Pt(2)
+            pic_p.paragraph_format.space_after = Pt(10)
             pic_p.add_run().add_picture(str(chart_file), width=Inches(6.4))
 
     # 3. Data Cleaning & Outliers
-    add_section_heading("3. Nhật ký Làm sạch Dữ liệu (Data Cleaning & Outliers)", level=1)
-    summary_lines = [
-        f"Dữ liệu gốc: {cleaning_report['rows_before']:,} dòng × {cleaning_report['cols_before']} cột",
-        f"Sau làm sạch: {cleaning_report['rows_after']:,} dòng × {cleaning_report['cols_after']} cột",
-        f"Trùng lặp đã xóa: {cleaning_report['duplicates_removed']} dòng | Null giả đã chuẩn hóa: {cleaning_report['fake_nulls_normalized']} ô | Null còn lại: {cleaning_report['remaining_null_cells']} ô",
-    ]
-    for line in summary_lines:
-        doc.add_paragraph(line, style="List Bullet")
+    add_section_heading("3. Nhật ký Làm sạch Dữ liệu & Kiểm tra Ngoại lai", level=1)
+    _docx_add_monochrome_bullet(
+        doc,
+        lead_in="Quy mô dữ liệu gốc: ",
+        text=f"{cleaning_report['rows_before']:,} dòng × {cleaning_report['cols_before']} cột",
+    )
+    _docx_add_monochrome_bullet(
+        doc,
+        lead_in="Quy mô sau làm sạch: ",
+        text=f"{cleaning_report['rows_after']:,} dòng × {cleaning_report['cols_after']} cột",
+    )
+    _docx_add_monochrome_bullet(
+        doc,
+        lead_in="Chất lượng sau chuẩn hóa: ",
+        text=(
+            f"Đã xóa {cleaning_report['duplicates_removed']} dòng trùng lặp · "
+            f"Chuẩn hóa {cleaning_report['fake_nulls_normalized']} ô null giả · "
+            f"Còn lại {cleaning_report['remaining_null_cells']} ô null"
+        ),
+    )
 
     add_section_heading("3.1. Chi tiết các bước làm sạch", level=2)
     _docx_add_styled_table(doc, cleaning_report.get("actions", []), font_size_pt=8.5)
@@ -375,16 +558,23 @@ def _export_docx_report(
 
     # 4. Profiling (.info, .describe, .describe('O'))
     add_section_heading("4. Khám phá Cấu trúc Dữ liệu (.info(), .describe(), .describe('O'))", level=1)
-    add_section_heading("4.1. df.info() (Sau làm sạch)", level=2)
-    info_p = doc.add_paragraph()
+    add_section_heading("4.1. df.info() — Sau làm sạch", level=2)
+    info_tbl = doc.add_table(rows=1, cols=1)
+    info_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    info_cell = info_tbl.rows[0].cells[0]
+    _docx_set_cell_shading(info_cell, MONO_SURFACE_HEX)
+    _docx_set_cell_margins(info_cell, top=100, bottom=100, left=140, right=140)
+    info_p = info_cell.paragraphs[0]
+    info_p.paragraph_format.space_before = Pt(0)
+    info_p.paragraph_format.space_after = Pt(0)
     info_run = info_p.add_run(profile_clean.get("info_text", "").strip())
-    info_run.font.name = "Consolas"
-    info_run.font.size = Pt(8)
+    _docx_apply_font(info_run, "Consolas", size_pt=8.0, color_rgb=MONO_CHARCOAL_RGB)
+    doc.add_paragraph()
 
-    add_section_heading("4.2. df.describe() (Biến định lượng)", level=2)
+    add_section_heading("4.2. df.describe() — Biến định lượng", level=2)
     _docx_add_styled_table(doc, profile_clean.get("describe_numeric", []), font_size_pt=8.0)
 
-    add_section_heading("4.3. df.describe(include='O') (Biến phân loại / chuỗi)", level=2)
+    add_section_heading("4.3. df.describe(include='O') — Biến phân loại / chuỗi", level=2)
     _docx_add_styled_table(doc, profile_clean.get("describe_categorical", []), font_size_pt=7.5)
 
     # 5. Feature Grouping
@@ -392,14 +582,18 @@ def _export_docx_report(
     for grp in feature_groups:
         add_section_heading(grp.get("group_name", "Nhóm cột"), level=2)
         if grp.get("purpose"):
-            pp = doc.add_paragraph(grp["purpose"])
-            pp.runs[0].italic = True
-            pp.runs[0].font.color.rgb = RGBColor(0x47, 0x55, 0x69)
+            pp = doc.add_paragraph()
+            pp.paragraph_format.space_before = Pt(0)
+            pp.paragraph_format.space_after = Pt(4)
+            r_purp = pp.add_run(grp["purpose"])
+            _docx_apply_font(r_purp, REPORT_FONT_FAMILY, size_pt=9.2, italic=True, color_rgb=MONO_MUTED_RGB)
         for col_item in grp.get("columns", []):
-            cp = doc.add_paragraph(style="List Bullet")
-            r1 = cp.add_run(f"{col_item.get('column', '')}: ")
-            r1.bold = True
-            cp.add_run(str(col_item.get("meaning", "")))
+            _docx_add_monochrome_bullet(
+                doc,
+                lead_in=f"{col_item.get('column', '')}: ",
+                text=str(col_item.get("meaning", "")),
+                size_pt=9.5,
+            )
 
     # 6. Power BI Data Dictionary
     add_section_heading("6. Data Dictionary (Chuẩn kiểu dữ liệu Power BI)", level=1)
@@ -407,10 +601,15 @@ def _export_docx_report(
 
     # 7. Star Schema & Model Relationship
     add_section_heading("7. Thiết kế Star Schema (Dim - Fact), DimDate & Model Relationship", level=1)
-    doc.add_paragraph(
-        f"Bảng Fact chính: {star_schema['fact_table']}  |  "
-        f"DimDate (bắt buộc): {star_schema['dim_date_range']} "
-        f"({', '.join(star_schema.get('dim_date_columns', []))})"
+    _docx_add_monochrome_bullet(
+        doc,
+        lead_in="Bảng Fact trung tâm: ",
+        text=str(star_schema["fact_table"]),
+    )
+    _docx_add_monochrome_bullet(
+        doc,
+        lead_in="Bảng DimDate bắt buộc: ",
+        text=f"{star_schema['dim_date_range']} ({', '.join(star_schema.get('dim_date_columns', []))})",
     )
 
     add_section_heading("7.1. Danh sách các bảng Dim & Fact đã xuất", level=2)
@@ -583,100 +782,150 @@ def export_full_report(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Báo Cáo EDA & Power BI Model — {html.escape(dataset_name)}</title>
   <style>
+    * {{
+      box-sizing: border-box;
+    }}
     body {{
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      color: #1e293b;
-      background: #f8fafc;
+      font-family: '{REPORT_FONT_FAMILY}', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #333333;
+      background: #f5f5f5;
       margin: 0;
-      padding: 28px;
-      line-height: 1.65;
+      padding: 36px 24px;
+      line-height: 1.68;
+      -webkit-font-smoothing: antialiased;
     }}
     .container {{
-      max-width: 1120px;
+      max-width: 1040px;
       margin: 0 auto;
       background: #ffffff;
-      padding: 36px 44px;
-      border-radius: 14px;
-      box-shadow: 0 8px 30px rgba(15, 39, 68, 0.08);
+      padding: 52px 58px;
+      border: 1px solid #e5e5e5;
     }}
     h1 {{
-      color: #0f2744;
-      border-bottom: 3px solid #2563eb;
-      padding-bottom: 12px;
-      margin-top: 0;
+      font-family: '{REPORT_FONT_FAMILY}', 'Segoe UI', system-ui, sans-serif;
+      color: #111111;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      border-bottom: 2px solid #111111;
+      padding-bottom: 14px;
+      margin: 0 0 10px 0;
     }}
     h2 {{
-      color: #0f2744;
-      margin-top: 34px;
-      border-left: 5px solid #2563eb;
-      padding-left: 12px;
+      font-family: '{REPORT_FONT_FAMILY}', 'Segoe UI', system-ui, sans-serif;
+      color: #111111;
+      font-size: 16px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin: 38px 0 14px 0;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #111111;
     }}
     h3 {{
-      color: #1e40af;
-      margin-top: 22px;
+      font-family: '{REPORT_FONT_FAMILY}', 'Segoe UI', system-ui, sans-serif;
+      color: #262626;
+      font-size: 14.5px;
+      font-weight: 700;
+      margin: 24px 0 8px 0;
+    }}
+    p {{
+      margin: 6px 0 12px 0;
+    }}
+    em {{
+      color: #666666;
+    }}
+    ul {{
+      list-style: none;
+      padding-left: 0;
+      margin: 8px 0 18px 0;
+    }}
+    ul li {{
+      position: relative;
+      padding-left: 18px;
+      margin-bottom: 7px;
+      color: #333333;
+    }}
+    ul li::before {{
+      content: "▪";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: #111111;
+      font-size: 11px;
+    }}
+    strong {{
+      color: #111111;
+      font-weight: 700;
     }}
     blockquote {{
-      background: #eff6ff;
-      border-left: 4px solid #2563eb;
-      padding: 12px 16px;
+      background: #f7f7f7;
+      border-left: 3px solid #111111;
+      padding: 12px 18px;
       margin: 12px 0 18px 0;
-      border-radius: 6px;
-      color: #1e3a8a;
+      color: #262626;
+    }}
+    blockquote p {{
+      margin: 0;
     }}
     table {{
       width: 100%;
       border-collapse: collapse;
-      margin: 16px 0 24px 0;
-      font-size: 13.5px;
+      margin: 14px 0 24px 0;
+      font-size: 13px;
+      border-top: 1.5px solid #111111;
+      border-bottom: 1.5px solid #111111;
     }}
     th {{
-      background: #0f2744;
+      background: #111111;
       color: #ffffff;
       text-align: left;
-      padding: 10px 12px;
+      padding: 9px 12px;
       font-weight: 600;
+      letter-spacing: 0.02em;
     }}
     td {{
-      padding: 9px 12px;
-      border-bottom: 1px solid #cbd5e1;
+      padding: 8px 12px;
+      border-bottom: 1px solid #e0e0e0;
       vertical-align: top;
+      color: #333333;
     }}
     tr:nth-child(even) td {{
-      background: #e6f4fb;
+      background: #f7f7f7;
     }}
     code {{
-      background: #f1f5f9;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-family: Consolas, monospace;
-      font-size: 0.92em;
-      color: #0f172a;
+      background: #f2f2f2;
+      padding: 1px 5px;
+      border: 1px solid #e5e5e5;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 0.9em;
+      color: #111111;
     }}
     pre {{
-      background: #0f172a;
-      color: #e2e8f0;
-      padding: 16px;
-      border-radius: 8px;
+      background: #f7f7f7;
+      color: #262626;
+      border: 1px solid #d9d9d9;
+      padding: 14px 16px;
       overflow-x: auto;
-      font-size: 12.5px;
+      font-size: 12px;
+      line-height: 1.5;
     }}
     pre code {{
       background: transparent;
+      border: none;
       color: inherit;
       padding: 0;
     }}
     img {{
       max-width: 100%;
       height: auto;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      margin: 10px 0 22px 0;
-      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+      border: 1px solid #e5e5e5;
+      margin: 10px 0 26px 0;
       display: block;
     }}
     @media print {{
-      body {{ background: #fff; padding: 0; }}
-      .container {{ box-shadow: none; padding: 10px; }}
+      body {{ background: #ffffff; padding: 0; }}
+      .container {{ border: none; padding: 12px; }}
     }}
   </style>
 </head>

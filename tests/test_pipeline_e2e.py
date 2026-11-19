@@ -120,13 +120,28 @@ def test_full_pipeline_e2e(tmp_path: Path) -> None:
     assert html_path.exists()
     assert xlsx_path.exists()
     assert "data:image/png;base64," in html_path.read_text(encoding="utf-8")
+    html_text = html_path.read_text(encoding="utf-8")
+    assert "'Adelaide'" in html_text
+    assert "#111111" in html_text
 
-    # Verify Word (.docx) contains structured tables + all 5 embedded PNG chart images
+    # Verify Word (.docx) uses Adelaide font, monochrome bullets/tables + all 5 embedded PNG chart images
     doc = DocxDocument(str(docx_path))
+    assert doc.styles["Normal"].font.name == "Adelaide"
     assert len(doc.tables) >= 5
     with zipfile.ZipFile(docx_path, "r") as zf:
         media_pngs = [name for name in zf.namelist() if name.startswith("word/media/") and name.endswith(".png")]
+        doc_xml = zf.read("word/document.xml").decode("utf-8")
     assert len(media_pngs) == 5
+    assert 'w:ascii="Adelaide"' in doc_xml
+    assert "▪" in doc_xml
+    assert "111111" in doc_xml
+
+    # Verify Excel workbook also uses Adelaide font and monochrome obsidian header
+    from openpyxl import load_workbook
+    wb = load_workbook(xlsx_path)
+    ws_dd = wb["Data_Dictionary"]
+    assert ws_dd["A1"].font.name == "Adelaide"
+    assert ws_dd["A1"].fill.start_color.rgb.endswith("111111")
 
     # 8. SQL DuckDB verification over Star Schema tables
     sql_engine = SQLAnalyticsEngine()
