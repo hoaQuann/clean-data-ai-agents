@@ -1,3 +1,11 @@
+---
+title: Hướng dẫn Phân nhóm Cột, EDA Trực quan hóa bằng Python & Rút ra Insights
+domain: global
+applies_to: [eda, charting, reporting]
+datasets: [all]
+tags: [eda, heatmap, bar_chart, line_chart, boxplot, combo_chart, insights, feature_grouping]
+---
+
 # Hướng dẫn Phân nhóm Cột, EDA Trực quan hóa bằng Python & Rút ra Insights
 
 ## 1. Phân nhóm cột trước khi EDA (Feature Grouping)

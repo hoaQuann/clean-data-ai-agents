@@ -10,6 +10,8 @@ import pandas as pd
 import streamlit as st
 
 from src.agent.orchestrator import DataAnalystAgent, run_full_automated_pipeline
+from src.analytics.cleaner import diagnose_and_propose_cleaning_plan
+from src.analytics.profiler import load_csv_robust
 from src.config import PROJECT_ROOT, settings
 from src.connectors.sources import (
     list_sql_tables,
@@ -73,14 +75,24 @@ if "pipeline_result" not in st.session_state:
 if "agent_cache" not in st.session_state:
     st.session_state.agent_cache = {}
 
+if "selected_chat_model" not in st.session_state:
+    st.session_state.selected_chat_model = settings.gemini_fast_model
 
-def _get_agent(session_id: str, csv_path: str) -> DataAnalystAgent:
+
+def _get_agent(session_id: str, csv_path: str, model_name: str = "") -> DataAnalystAgent:
     cached: DataAnalystAgent | None = st.session_state.agent_cache.get(session_id)
     if cached is None:
-        cached = DataAnalystAgent(session_id=session_id, csv_path=csv_path or None)
+        cached = DataAnalystAgent(
+            session_id=session_id,
+            csv_path=csv_path or None,
+            model_name=model_name or settings.gemini_fast_model,
+        )
         st.session_state.agent_cache[session_id] = cached
-    elif csv_path and cached.ctx.raw_csv_path != str(Path(csv_path).resolve()):
-        cached.attach_csv(csv_path)
+    else:
+        if model_name:
+            cached.set_model(model_name)
+        if csv_path and cached.ctx.raw_csv_path != str(Path(csv_path).resolve()):
+            cached.attach_csv(csv_path)
     return cached
 
 
@@ -92,7 +104,24 @@ with st.sidebar:
     st.caption("LangChain + LangGraph + Google Gemini + DuckDB + RAG")
 
     if has_valid_api_key():
-        st.success(f"Gemini Connected\n- Fast: `{settings.gemini_fast_model}`\n- Pro: `{settings.gemini_pro_model}`")
+        model_choices = list(
+            dict.fromkeys(
+                [
+                    settings.gemini_fast_model,
+                    settings.gemini_pro_model,
+                    *settings.fallback_model_list,
+                ]
+            )
+        )
+        chosen_model = st.selectbox(
+            "Model Chat chính (tự fallback khi gặp 503)",
+            options=model_choices,
+            index=model_choices.index(st.session_state.selected_chat_model)
+            if st.session_state.selected_chat_model in model_choices
+            else 0,
+        )
+        st.session_state.selected_chat_model = chosen_model
+        st.caption(f"Dự phòng tự động: `{', '.join(settings.fallback_model_list)}`")
     else:
         st.warning(
             "Chưa cấu hình `GOOGLE_API_KEY` trong `.env`. "
@@ -271,8 +300,8 @@ with tab_chat:
     # Suggested quick prompts
     qcols = st.columns(4)
     quick_prompt = None
-    if qcols[0].button("🧹 Clean + Profile (.info/.describe)"):
-        quick_prompt = "Hãy profile dữ liệu (.info, .describe, .describe('O')), kiểm tra null & ngoại lai rồi làm sạch dữ liệu giúp tôi."
+    if qcols[0].button("🔍 Profile & Đề xuất phương án Clean"):
+        quick_prompt = "Hãy profile dữ liệu (.info, .describe, .describe('O')), chẩn đoán bản chất null/ngoại lai/lỗi nhập liệu và đề xuất bảng phương án làm sạch để tôi duyệt trước khi clean."
     if qcols[1].button("📐 Tạo Data Dictionary & Dim-Fact"):
         quick_prompt = "Tra cứu quy chuẩn Power BI trong RAG, sau đó tạo Data Dictionary, phân nhóm cột, xây dựng Star Schema (bắt buộc có DimDate) và bảng Model Relationship."
     if qcols[2].button("📈 Vẽ 5 biểu đồ EDA + Xuất báo cáo"):
@@ -290,37 +319,96 @@ with tab_chat:
             with st.chat_message("user"):
                 st.markdown(final_prompt)
             with st.chat_message("assistant"):
-                with st.spinner("Gemini Agent đang lập kế hoạch & thực thi các công cụ..."):
-                    agent = _get_agent(st.session_state.session_id, st.session_state.active_csv_path)
-                    out = agent.chat(final_prompt)
-                st.markdown(out["response"])
-                if out["tool_calls"]:
-                    with st.expander(f"🔧 Các công cụ Agent đã gọi ({len(out['tool_calls'])})"):
-                        for tc in out["tool_calls"]:
-                            st.markdown(f"- **`{tc.get('tool')}`** — args: `{tc.get('args')}`")
-                for chart_p in out["charts"]:
-                    if Path(chart_p).exists():
-                        st.image(chart_p, use_container_width=True)
-            st.rerun()
+                try:
+                    with st.spinner("Gemini Agent đang lập kế hoạch & thực thi các công cụ..."):
+                        agent = _get_agent(
+                            st.session_state.session_id,
+                            st.session_state.active_csv_path,
+                            model_name=st.session_state.selected_chat_model,
+                        )
+                        out = agent.chat(final_prompt)
+                    st.markdown(out["response"])
+                    if out["tool_calls"]:
+                        with st.expander(f"🔧 Các công cụ Agent đã gọi ({len(out['tool_calls'])})"):
+                            for tc in out["tool_calls"]:
+                                st.markdown(f"- **`{tc.get('tool')}`** — args: `{tc.get('args')}`")
+                    for chart_p in out["charts"]:
+                        if Path(chart_p).exists():
+                            st.image(chart_p, use_container_width=True)
+                    st.rerun()
+                except Exception as exc:
+                    st.error(
+                        "Không thể nhận phản hồi từ Google Gemini lúc này (thường do máy chủ Google đang quá tải tạm thời `503 UNAVAILABLE` hoặc giới hạn lượt gọi `429`).\n\n"
+                        f"**Chi tiết:** {exc}"
+                    )
+                    st.info(
+                        "Gợi ý: Bạn có thể đổi sang model khác ở ô **Model Chat chính** bên trái (vd: `gemini-2.5-flash-lite` hoặc `gemini-2.0-flash`) rồi thử lại, "
+                        "hoặc dùng tab **Pipeline Tự động** để chạy Clean + EDA + Star Schema + xuất báo cáo ngay lập tức."
+                    )
 
 # ==================================================================
 # TAB 2: ONE-CLICK FULL AUTOMATED PIPELINE & DELIVERABLES
 # ==================================================================
 with tab_pipeline:
-    st.subheader("Chạy trọn bộ Pipeline tự động cho file CSV")
+    st.subheader("Chạy trọn bộ Pipeline tự động cho dữ liệu đang mở")
+
+    custom_cleaning_plan: dict = {}
+    if st.session_state.active_csv_path and Path(st.session_state.active_csv_path).exists():
+        with st.expander("🔍 Bước duyệt của Data Analyst: Chẩn đoán & Tùy chỉnh phương án Làm sạch (khuyến nghị xem trước)", expanded=False):
+            try:
+                raw_preview_df = load_csv_robust(st.session_state.active_csv_path)
+                diag = diagnose_and_propose_cleaning_plan(
+                    raw_preview_df, dataset_name=Path(st.session_state.active_csv_path).stem
+                )
+                proposals = diag.get("proposals", [])
+                if not proposals:
+                    st.success("Dữ liệu khá sạch — không phát hiện null, trùng lặp hay ngoại lai đáng kể.")
+                else:
+                    st.caption(
+                        "AI đã phân loại từng vấn đề theo **bản chất nghiệp vụ** (ngoại lai tiền tệ/KPI -> gắn nhãn `Attention_Tag`) "
+                        "vs **lỗi nhập liệu** (tuổi > 100, giá trị âm -> `abs()` hoặc Q2 Median). Bạn có thể giữ đề xuất hoặc đổi từng cột bên dưới:"
+                    )
+                    issue_key_map = {
+                        "duplicate_rows": "duplicate_rows",
+                        "negative_value": "negative",
+                        "domain_impossible": "impossible",
+                        "missing_values": "null",
+                        "outliers": "outlier",
+                    }
+                    for idx, prop in enumerate(proposals):
+                        c1, c2, c3 = st.columns([2.2, 3.3, 2.0])
+                        c1.markdown(
+                            f"**`{prop['column']}`**  \n"
+                            f"Loại: `{prop['issue_type']}` ({prop['affected_count']} ô · {prop['affected_pct']}%)"
+                        )
+                        c2.markdown(f"{prop['diagnosis']}  \n_{prop['reasoning']}_")
+                        alts = prop.get("alternatives") or [prop["recommended_action"]]
+                        default_idx = alts.index(prop["recommended_action"]) if prop["recommended_action"] in alts else 0
+                        chosen_act = c3.selectbox(
+                            "Phương án xử lý",
+                            options=alts,
+                            index=default_idx,
+                            key=f"clean_plan_{idx}_{prop['column']}_{prop['issue_type']}",
+                        )
+                        mapped_key = issue_key_map.get(prop["issue_type"], prop["issue_type"])
+                        custom_cleaning_plan.setdefault(prop["column"], {})[mapped_key] = chosen_act
+            except Exception as exc:
+                st.warning(f"Không thể quét đề xuất làm sạch: {exc}")
+
     col_a, col_b, col_c = st.columns([2, 1, 1])
     use_llm_opt = col_b.checkbox("Bật Gemini Pro Insights", value=has_valid_api_key(), disabled=not has_valid_api_key())
-    cap_outliers_opt = col_c.checkbox("Cap Outliers (IQR)", value=False)
+    cap_outliers_opt = col_c.checkbox("Cap Outliers mặc định (IQR)", value=False)
 
     if col_a.button("🚀 Chạy Full Pipeline (Clean -> Dim-Fact -> EDA -> Report)", type="primary", use_container_width=True):
         if not st.session_state.active_csv_path:
-            st.error("Hãy tải lên hoặc chọn một file CSV ở thanh bên trái trước.")
+            st.error("Hãy tải lên hoặc chọn một nguồn dữ liệu ở thanh bên trái trước.")
         else:
-            with st.spinner("Đang làm sạch dữ liệu, thiết kế Dim-Fact + DimDate, vẽ 5 biểu đồ EDA và xuất báo cáo..."):
+            with st.spinner("Đang làm sạch theo phương án đã duyệt, thiết kế Dim-Fact + DimDate, vẽ 5 biểu đồ EDA và xuất báo cáo..."):
                 st.session_state.pipeline_result = run_full_automated_pipeline(
                     csv_path=st.session_state.active_csv_path,
                     use_llm=use_llm_opt,
                     cap_outliers=cap_outliers_opt,
+                    cleaning_plan=custom_cleaning_plan or None,
                 )
             st.success("Hoàn tất trọn bộ phân tích và xuất báo cáo!")
 
@@ -428,6 +516,13 @@ with tab_pipeline:
         with sub5:
             st.markdown("### Nhật ký bước làm sạch")
             st.dataframe(pd.DataFrame(cr["actions"]), use_container_width=True, hide_index=True)
+            if cr.get("flagged_attention_rows", 0) > 0:
+                st.markdown(f"### Nhãn cảnh báo `Attention_Tag` ({cr['flagged_attention_rows']} dòng cần Data Analyst chú ý)")
+                tag_rows = [
+                    {"Nhãn cảnh báo (Attention_Tag)": k, "Số dòng": v}
+                    for k, v in (cr.get("attention_tag_breakdown") or {}).items()
+                ]
+                st.dataframe(pd.DataFrame(tag_rows), use_container_width=True, hide_index=True)
             st.markdown("### Bảng phát hiện ngoại lai (IQR & Z-Score)")
             st.dataframe(pd.DataFrame(cr["outliers_detected"]), use_container_width=True, hide_index=True)
 
@@ -466,23 +561,97 @@ with tab_morning_rag:
 
     with c_right:
         st.subheader("📚 Kho tri thức RAG (`knowledge_base/`)")
-        st.write("Tài liệu hiện có:", kb.list_documents())
+        st.caption("Hỗ trợ trực tiếp file `.md`, `.txt`, `.docx`, `.pdf` và lọc cứng theo `domain` (YAML frontmatter hoặc thư mục con).")
 
-        rag_query = st.text_input("Thử tìm kiếm ngữ nghĩa trong RAG Knowledge Base", placeholder="Ví dụ: cấu trúc DimDate hoặc kiểu dữ liệu Power BI")
+        detailed_docs = kb.list_documents_detailed()
+        if detailed_docs:
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        {
+                            "File": d["source"],
+                            "Định dạng": d.get("file_type", ""),
+                            "Domain": d.get("domain", "global"),
+                            "Áp dụng cho": ", ".join(d.get("applies_to", ["all"])),
+                            "Tiêu đề": d.get("title", ""),
+                        }
+                        for d in detailed_docs
+                    ]
+                ),
+                use_container_width=True,
+                hide_index=True,
+            )
+
+        f1, f2, f3 = st.columns([2.2, 1.1, 1.1])
+        rag_query = f1.text_input(
+            "Tìm kiếm trong RAG Knowledge Base",
+            placeholder="Ví dụ: cấu trúc DimDate, quy tắc lương HR...",
+        )
+        domain_opts = ["(Tất cả)"] + kb.list_domains()
+        sel_domain = f2.selectbox("Lọc Domain", options=domain_opts)
+        sel_applies = f3.selectbox(
+            "Lọc Tác vụ",
+            options=["(Tất cả)", "cleaning", "data_dictionary", "star_schema", "eda", "sql", "connectors", "reporting"],
+        )
         if rag_query:
-            hits = kb.search(rag_query, k=3)
+            hits = kb.search(
+                rag_query,
+                k=4,
+                domain="" if sel_domain == "(Tất cả)" else sel_domain,
+                applies_to="" if sel_applies == "(Tất cả)" else sel_applies,
+            )
+            if not hits:
+                st.warning("Không có đoạn nào khớp với bộ lọc hiện tại.")
             for idx, (doc, score) in enumerate(hits, start=1):
-                with st.expander(f"Kết quả #{idx} — {doc.metadata.get('source')} (score={score:.3f})"):
+                m = doc.metadata or {}
+                with st.expander(
+                    f"Kết quả #{idx} — {m.get('source')} | domain={m.get('domain')} (score={score:.3f})"
+                ):
                     st.markdown(doc.page_content)
 
-        with st.expander("➕ Thêm tài liệu quy ước nghiệp vụ vào RAG"):
-            new_doc_name = st.text_input("Tên file (vd: company_kpi_rules.md)")
-            new_doc_body = st.text_area("Nội dung tài liệu (Markdown / Text)", height=140)
-            if st.button("Lưu & Re-index RAG"):
+        with st.expander("📤 Upload file tài liệu (.md, .txt, .docx, .pdf) vào RAG"):
+            up_domain = st.text_input(
+                "Phòng ban / Domain (để trống hoặc 'global' cho quy chuẩn chung; vd: hr, sales, finance)",
+                value="global",
+                key="rag_upload_domain",
+            )
+            up_kb_file = st.file_uploader(
+                "Chọn file tài liệu",
+                type=["md", "txt", "docx", "pdf"],
+                key="rag_file_uploader",
+            )
+            if st.button("Lưu file & Re-index RAG", key="btn_upload_kb_file"):
+                if up_kb_file is not None:
+                    try:
+                        info = kb.add_uploaded_binary_file(
+                            filename=up_kb_file.name,
+                            data_bytes=up_kb_file.getvalue(),
+                            domain=up_domain,
+                        )
+                        st.success(f"Đã nạp `{up_kb_file.name}` vào domain `{up_domain or 'global'}` & re-index: {info}")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Lỗi nạp tài liệu: {exc}")
+                else:
+                    st.warning("Vui lòng chọn file trước.")
+
+        with st.expander("➕ Soạn nhanh tài liệu Markdown mới (có YAML frontmatter)"):
+            new_doc_domain = st.text_input("Domain phòng ban (vd: hr, sales, finance, global)", value="global", key="rag_md_domain")
+            new_doc_name = st.text_input("Tên file (vd: 07_hr_rules.md)")
+            new_doc_body = st.text_area(
+                "Nội dung tài liệu (Markdown + YAML frontmatter)",
+                value="---\ntitle: Quy ước nghiệp vụ mới\ndomain: global\napplies_to: [cleaning, eda]\n---\n\n# Quy ước nghiệp vụ\n",
+                height=160,
+            )
+            if st.button("Lưu Markdown & Re-index RAG"):
                 if new_doc_name.strip() and new_doc_body.strip():
-                    info = kb.add_document_file(new_doc_name.strip(), new_doc_body.strip())
+                    info = kb.add_document_file(new_doc_name.strip(), new_doc_body.strip(), domain=new_doc_domain)
                     st.success(f"Đã lưu và cập nhật RAG: {info}")
                     st.rerun()
+
+        if st.button("🔄 Quét lại & Re-index toàn bộ `knowledge_base/`", use_container_width=True):
+            info = kb.build_index(force=True)
+            st.success(f"Đã re-index: {info['files']} file, {info['chunks']} chunks, domains={info.get('domains', [])}")
 
         st.divider()
         st.subheader("🧠 Bộ nhớ dài hạn (Long-Term Memory)")

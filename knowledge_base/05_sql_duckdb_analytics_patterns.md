@@ -1,3 +1,11 @@
+---
+title: Hướng dẫn sử dụng SQL (DuckDB) & Python kết hợp trong AI Data Analyst Agent
+domain: global
+applies_to: [sql, python, eda]
+datasets: [all]
+tags: [sql, duckdb, python, star_schema_join, analytics]
+---
+
 # Hướng dẫn sử dụng SQL (DuckDB) & Python kết hợp trong AI Data Analyst Agent
 
 ## 1. Khi nào dùng SQL (`run_sql_query`)?

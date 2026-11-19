@@ -198,7 +198,13 @@ def test_rag_and_memory_and_morning_batch(tmp_path: Path) -> None:
     processed = tmp_path / "processed"
     inbox.mkdir()
     generate_support_tickets_csv(inbox / "morning_sales.csv", n_rows=60)
-    batch = run_morning_batch(inbox_dir=inbox, processed_dir=processed, use_llm=False, move_processed=True)
+    batch = run_morning_batch(
+        inbox_dir=inbox,
+        processed_dir=processed,
+        sources_file=tmp_path / "no_external_sources.json",
+        use_llm=False,
+        move_processed=True,
+    )
     assert len(batch) == 1
     assert batch[0]["status"] == "success"
     assert len(list(inbox.glob("*.csv"))) == 0
@@ -260,4 +266,162 @@ def test_external_connectors_sql_and_gsheet(tmp_path: Path) -> None:
         df_gs = load_from_google_sheets(url)
     assert df_gs.shape == (2, 3)
     assert list(df_gs.columns) == ["Date", "Region", "Sales"]
+
+
+def test_gemini_fallback_and_503_detection() -> None:
+    from src.llm.factory import get_candidate_models, is_transient_or_unavailable_error
+
+    models = get_candidate_models(role="fast", preferred_model="gemini-2.5-flash")
+    assert models[0] == "gemini-2.5-flash"
+    assert len(models) >= 2
+    assert len(models) == len(set(models))
+
+    assert is_transient_or_unavailable_error(
+        RuntimeError("503 UNAVAILABLE. This model is currently experiencing high demand.")
+    )
+    assert is_transient_or_unavailable_error(RuntimeError("429 RESOURCE_EXHAUSTED"))
+    assert not is_transient_or_unavailable_error(ValueError("Invalid CSV column name"))
+
+
+def test_business_aware_cleaning_and_attention_tags() -> None:
+    from src.analytics.cleaner import clean_dataframe, diagnose_and_propose_cleaning_plan
+
+    # Realistic HR dataset combining:
+    # - Executive/CEO Salary outlier (business-valid -> tag_attention, keep intact!)
+    # - Impossible Age 185 (data-entry error -> replace with Q2 median + tag)
+    # - Negative Age -29 (typo sign error -> abs_value -> 29 + tag)
+    # - Low-rate null Department (mode) & null Score (mean) & null Salary (Q2 median + tag)
+    raw = pd.DataFrame(
+        {
+            "EmployeeID": [f"EMP-{i}" for i in range(1, 21)],
+            "Department": ["IT", "IT", "IT", "HR", "Sales", "IT", None, "HR", "IT", "Sales"] * 2,
+            "Age": [28, 32, 35, 29, 41, -29, 185, 34, 30, 38, 27, 31, 36, 33, 29, 40, 35, 32, 31, 30],
+            "Salary": [
+                2000, 2100, 2200, 1950, 2300, 2050, 2150, 2250, 2400, 55000,  # 55000 = CEO outlier!
+                2100, 2000, 2300, 2200, None, 2150, 2050, 2250, 2350, 2100,
+            ],
+            "WorkScore": [
+                4.0, 4.1, 3.9, 4.2, 3.8, 4.0, 4.1, 3.9, 4.0, None,
+                4.2, 3.8, 4.1, 3.9, 4.0, 4.0, 4.1, 3.9, 4.2, 3.8,
+            ],
+        }
+    )
+
+    diag = diagnose_and_propose_cleaning_plan(raw, dataset_name="hr_employees")
+    prop_lookup = {(p["column"], p["issue_type"]): p for p in diag["proposals"]}
+
+    # Check AI business diagnosis proposals
+    assert prop_lookup[("Age", "negative_value")]["recommended_action"] == "abs_value"
+    assert prop_lookup[("Age", "domain_impossible")]["recommended_action"] == "replace_impossible_median"
+    assert prop_lookup[("Salary", "outliers")]["recommended_action"] == "tag_attention"
+    assert prop_lookup[("WorkScore", "missing_values")]["recommended_action"] == "impute_mean"
+    assert prop_lookup[("Salary", "missing_values")]["recommended_action"] == "impute_median"
+
+    # Execute with proposed plan
+    cleaned, rep = clean_dataframe(raw)
+
+    # 1. Negative age -29 fixed via abs() -> 29
+    assert cleaned.loc[5, "Age"] == 29
+    # 2. Impossible age 185 replaced with valid Q2 median (around 31-32, strictly <= 100)
+    assert 20 <= cleaned.loc[6, "Age"] <= 50
+    # 3. CEO Salary 55000 preserved intact AND tagged in Attention_Tag!
+    assert cleaned.loc[9, "Salary"] == 55000
+    assert "Attention_Tag" in cleaned.columns
+    assert "CẦN CHÚ Ý" in str(cleaned.loc[9, "Attention_Tag"])
+    assert "Salary" in str(cleaned.loc[9, "Attention_Tag"])
+    # 4. Null Salary filled with Q2 median AND tagged because it's a money/KPI column
+    assert pd.notna(cleaned.loc[14, "Salary"])
+    assert "CẦN CHÚ Ý" in str(cleaned.loc[14, "Attention_Tag"])
+    # 5. Analyst custom override: drop rows where Department is null
+    cleaned_drop, _ = clean_dataframe(raw, cleaning_plan={"Department": {"null": "drop_rows"}})
+    assert len(cleaned_drop) == 18
+
+
+def test_rag_multiformat_docx_pdf_and_domain_filter(tmp_path: Path) -> None:
+    kb_dir = tmp_path / "kb"
+    vs_dir = tmp_path / "vs"
+    (kb_dir / "hr").mkdir(parents=True)
+    (kb_dir / "sales").mkdir(parents=True)
+    (kb_dir / "finance").mkdir(parents=True)
+
+    # 1. Global Markdown with YAML frontmatter
+    (kb_dir / "00_global.md").write_text(
+        "---\n"
+        "title: Global Standards\n"
+        "domain: global\n"
+        "applies_to: [all]\n"
+        "---\n\n"
+        "# Global Power BI Rule\n"
+        "Every Star Schema must include DimDate with YearMonthSort.\n",
+        encoding="utf-8",
+    )
+
+    # 2. HR Markdown with YAML frontmatter (domain: hr, applies_to: [cleaning])
+    (kb_dir / "hr" / "hr_rules.md").write_text(
+        "---\n"
+        "title: HR Cleaning Rules\n"
+        "domain: hr\n"
+        "applies_to: [cleaning]\n"
+        "datasets: [Employee]\n"
+        "tags: [salary, executive, age]\n"
+        "---\n\n"
+        "# HR Payroll Policy\n"
+        "Executive salary above 200M VND is normal business outlier and must receive Attention_Tag.\n",
+        encoding="utf-8",
+    )
+
+    # 3. Sales Word (.docx) with heading + table inside `sales/` subfolder -> auto domain=sales
+    sales_docx = DocxDocument()
+    sales_docx.add_heading("Sales Commission Policy", level=1)
+    sales_docx.add_paragraph("Enterprise deals over 50000 USD trigger VIP tier commission.")
+    tbl = sales_docx.add_table(rows=2, cols=2)
+    tbl.rows[0].cells[0].text = "Tier"
+    tbl.rows[0].cells[1].text = "CommissionRate"
+    tbl.rows[1].cells[0].text = "Enterprise_VIP"
+    tbl.rows[1].cells[1].text = "12%"
+    sales_docx.save(str(kb_dir / "sales" / "sales_policy.docx"))
+
+    # 4. Finance PDF (.pdf) inside `finance/` subfolder -> auto domain=finance
+    # Create a real minimal valid PDF containing searchable ASCII text
+    pdf_bytes = (
+        b"%PDF-1.4\n"
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n"
+        b"4 0 obj << /Length 98 >> stream\n"
+        b"BT /F1 12 Tf 72 720 Td (Finance EBITDA margin threshold rule: flag below 15 percent as critical.) Tj ET\n"
+        b"endstream endobj\n"
+        b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n"
+        b"xref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n"
+        b"0000000115 00000 n \n0000000241 00000 n \n0000000389 00000 n \n"
+        b"trailer << /Size 6 /Root 1 0 R >>\nstartxref\n459\n%%EOF\n"
+    )
+    (kb_dir / "finance" / "ebitda_policy.pdf").write_bytes(pdf_bytes)
+
+    kb = KnowledgeBaseRAG(kb_dir=kb_dir, store_dir=vs_dir, prefer_remote_embeddings=False)
+    info = kb.build_index(force=True)
+    assert info["files"] == 4
+    assert set(info["domains"]) == {"finance", "global", "hr", "sales"}
+
+    # Hard filter: domain='hr' should NEVER leak sales or finance chunks
+    hr_hits = kb.search("salary commission EBITDA", k=6, domain="hr", include_global=True)
+    assert len(hr_hits) >= 1
+    assert all(d.metadata["domain"] in {"hr", "global"} for d, _ in hr_hits)
+    assert any("Executive salary" in d.page_content for d, _ in hr_hits)
+
+    # Hard filter: sales .docx table extraction verified strictly in domain='sales'
+    sales_hits = kb.search("Enterprise_VIP CommissionRate", k=4, domain="sales", include_global=False)
+    assert len(sales_hits) >= 1
+    assert all(d.metadata["domain"] == "sales" for d, _ in sales_hits)
+    assert any("Enterprise_VIP" in d.page_content for d, _ in sales_hits)
+
+    # Hard filter: finance .pdf extraction verified strictly in domain='finance'
+    fin_hits = kb.search("EBITDA margin threshold", k=4, domain="finance", include_global=False)
+    assert len(fin_hits) >= 1
+    assert all(d.metadata["domain"] == "finance" for d, _ in fin_hits)
+    assert any("EBITDA" in d.page_content for d, _ in fin_hits)
+
+    # Hard filter by applies_to='cleaning'
+    clean_hits = kb.search("salary policy", k=6, applies_to="cleaning")
+    assert all("cleaning" in d.metadata["applies_to"] or "all" in d.metadata["applies_to"] for d, _ in clean_hits)
 

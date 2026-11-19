@@ -1,3 +1,11 @@
+---
+title: Quy chuẩn Thiết kế Star Schema (Dim - Fact), DimDate & Model Relationship
+domain: global
+applies_to: [star_schema, data_modeling]
+datasets: [all]
+tags: [star_schema, dimdate, dim, fact, model_relationship, powerbi]
+---
+
 # Quy chuẩn Thiết kế Star Schema (Dim - Fact), DimDate & Model Relationship cho Power BI
 
 ## 1. Bảng DimDate bắt buộc

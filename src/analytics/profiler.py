@@ -233,7 +233,13 @@ def _heuristic_description_and_notes(df: pd.DataFrame, col: str, pbi_type: str) 
     total = len(df)
     notes_parts: List[str] = []
 
-    if is_id_column(s, col, total):
+    if col_lower == "attention_tag":
+        desc = "Nhãn cảnh báo chất lượng dữ liệu (Attention Tag)"
+        notes_parts.append(
+            "Gắn cờ các dòng cần Data Analyst kiểm tra: ngoại lai tiền tệ/KPI (bản chất nghiệp vụ), "
+            "giá trị âm đã lấy abs(), hoặc lỗi nhập liệu ngoài ngưỡng. Giá trị 'OK' là bình thường."
+        )
+    elif is_id_column(s, col, total):
         desc = f"Mã định danh duy nhất ({col})"
         notes_parts.append("Khóa chính (Primary Key). Tuyệt đối không được null hay trùng lặp.")
     elif pbi_type in ("Date", "Date/Time"):

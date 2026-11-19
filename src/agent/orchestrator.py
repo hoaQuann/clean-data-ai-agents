@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -22,7 +23,11 @@ from src.analytics.profiler import (
 from src.analytics.report_exporter import export_full_report
 from src.analytics.star_schema import build_star_schema
 from src.config import settings
-from src.llm.factory import get_fast_llm
+from src.llm.factory import (
+    get_candidate_models,
+    get_llm_by_name,
+    is_transient_or_unavailable_error,
+)
 from src.memory.store import get_langgraph_checkpoint_db_path, get_memory_manager
 from src.rag.knowledge_base import get_knowledge_base
 from src.tools.agent_tools import AnalysisWorkspaceContext, build_agent_tools
@@ -33,6 +38,7 @@ def run_full_automated_pipeline(
     output_dir: str | Path | None = None,
     use_llm: bool = True,
     cap_outliers: bool = False,
+    cleaning_plan: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Run the complete end-to-end automated pipeline on a CSV file:
     1. Load & Profile raw CSV (.info(), .describe(), .describe('O'), nulls, duplicates, outliers)
@@ -58,6 +64,7 @@ def run_full_automated_pipeline(
     cleaned_df, cleaning_report = clean_dataframe(
         raw_df,
         cap_outliers=cap_outliers,
+        cleaning_plan=cleaning_plan,
         output_csv_path=cleaned_csv,
     )
     ctx.cleaned_df = cleaned_df
@@ -164,10 +171,16 @@ def run_full_automated_pipeline(
 
 
 class DataAnalystAgent:
-    """Conversational LangChain + LangGraph AI Agent with persistent SQLite history & RAG."""
+    """Conversational LangChain + LangGraph AI Agent with persistent SQLite history, RAG & auto-fallback."""
 
-    def __init__(self, session_id: str, csv_path: str | Path | None = None) -> None:
+    def __init__(
+        self,
+        session_id: str,
+        csv_path: str | Path | None = None,
+        model_name: str = "",
+    ) -> None:
         self.session_id = session_id
+        self.preferred_model = model_name.strip() or settings.gemini_fast_model
         self.memory_manager = get_memory_manager()
         self.memory_manager.ensure_session(session_id)
 
@@ -181,7 +194,12 @@ class DataAnalystAgent:
         self.tools = build_agent_tools(self.ctx)
         self._conn = sqlite3.connect(str(get_langgraph_checkpoint_db_path()), check_same_thread=False)
         self._checkpointer = SqliteSaver(self._conn)
-        self._agent = None
+        self._agents_by_model: Dict[str, Any] = {}
+
+    def set_model(self, model_name: str) -> None:
+        cleaned = (model_name or "").strip()
+        if cleaned:
+            self.preferred_model = cleaned
 
     def attach_csv(self, csv_path: str | Path) -> str:
         self.ctx.load_dataset(csv_path)
@@ -191,20 +209,19 @@ class DataAnalystAgent:
         )
         return self.ctx.dataset_name
 
-    def _ensure_agent(self):
-        if self._agent is None:
-            llm = get_fast_llm()
-            self._agent = create_react_agent(
+    def _get_agent_for_model(self, model_name: str):
+        if model_name not in self._agents_by_model:
+            llm = get_llm_by_name(model_name=model_name, max_retries=1)
+            self._agents_by_model[model_name] = create_react_agent(
                 model=llm,
                 tools=self.tools,
                 prompt=SYSTEM_PROMPT,
                 checkpointer=self._checkpointer,
             )
-        return self._agent
+        return self._agents_by_model[model_name]
 
     def chat(self, user_message: str) -> Dict[str, Any]:
-        """Send a user turn to the LangGraph agent, persisting history and capturing tool calls & charts."""
-        agent = self._ensure_agent()
+        """Send a user turn to the LangGraph agent with automatic retry & model fallback on 503/429."""
         self.ctx.latest_turn_charts = []
 
         # Build contextual hint if a dataset is currently attached
@@ -217,14 +234,43 @@ class DataAnalystAgent:
                 f"| Bảng SQL sẵn có: {tables_list}]\n\n"
             )
 
-        self.memory_manager.add_message(self.session_id, role="user", content=user_message)
-
         config = {"configurable": {"thread_id": self.session_id}}
-        result = agent.invoke(
-            {"messages": [HumanMessage(content=contextual_prefix + user_message)]},
-            config=config,
-        )
+        candidates = get_candidate_models(role="fast", preferred_model=self.preferred_model)
+        result = None
+        used_model = candidates[0]
+        failed_attempts: List[str] = []
 
+        for idx, model_name in enumerate(candidates):
+            agent = self._get_agent_for_model(model_name)
+            attempts_for_model = 2 if idx == 0 else 1
+            for attempt in range(attempts_for_model):
+                try:
+                    result = agent.invoke(
+                        {"messages": [HumanMessage(content=contextual_prefix + user_message)]},
+                        config=config,
+                    )
+                    used_model = model_name
+                    break
+                except Exception as exc:
+                    if is_transient_or_unavailable_error(exc):
+                        failed_attempts.append(f"{model_name}: {str(exc)[:140]}")
+                        if attempt + 1 < attempts_for_model:
+                            time.sleep(1.5)
+                            continue
+                        break
+                    raise
+            if result is not None:
+                break
+
+        if result is None:
+            summary_err = "\n".join(f"- `{item}`" for item in failed_attempts)
+            raise RuntimeError(
+                "Tất cả các model Google Gemini cấu hình đều đang quá tải tạm thời (503/429) hoặc không khả dụng:\n"
+                f"{summary_err}\n\n"
+                "Bạn hãy thử bấm gửi lại sau vài giây, hoặc đổi model ở thanh bên trái / chạy tab **Pipeline Tự động**."
+            )
+
+        self.memory_manager.add_message(self.session_id, role="user", content=user_message)
         all_messages = result.get("messages", [])
 
         # Extract tool calls and final answer from this latest turn
@@ -265,6 +311,12 @@ class DataAnalystAgent:
         if not final_text:
             final_text = "Đã hoàn tất xử lý yêu cầu."
 
+        if used_model != candidates[0]:
+            final_text = (
+                f"_Lưu ý: Model `{candidates[0]}` đang quá tải (503/429), Agent đã tự động chuyển dự phòng sang `{used_model}`._\n\n"
+                + final_text
+            )
+
         charts_this_turn = list(dict.fromkeys(self.ctx.latest_turn_charts))
         self.memory_manager.add_message(
             self.session_id,
@@ -282,6 +334,7 @@ class DataAnalystAgent:
 
         return {
             "session_id": self.session_id,
+            "model_used": used_model,
             "response": final_text,
             "tool_calls": tool_trace,
             "charts": charts_this_turn,

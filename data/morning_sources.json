@@ -1,0 +1,25 @@
+{
+  "sources": [
+    {
+      "enabled": true,
+      "name": "daily_gsheet_sales",
+      "type": "gsheet",
+      "sheet_url_or_id": "https://docs.google.com/spreadsheets/d/1AbCdEfGh.../edit#gid=0",
+      "worksheet_name": ""
+    },
+    {
+      "enabled": false,
+      "name": "daily_postgres_orders",
+      "type": "postgres",
+      "connection_url": "postgresql://user:password@localhost:5432/ten_database",
+      "table_or_query": "SELECT * FROM public.orders WHERE order_date >= CURRENT_DATE - INTERVAL '30 days'"
+    },
+    {
+      "enabled": true,
+      "name": "daily_sqlserver_tickets",
+      "type": "sqlserver",
+      "connection_url": "mssql+pyodbc://user:password@localhost:1433/ten_database?driver=ODBC+Driver+17+for+SQL+Server",
+      "table_or_query": "dbo.SupportTickets"
+    }
+  ]
+}

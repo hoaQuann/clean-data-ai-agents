@@ -1,3 +1,11 @@
+---
+title: Quy chuẩn Data Dictionary & Kiểu dữ liệu Power BI
+domain: global
+applies_to: [data_dictionary, profiling]
+datasets: [all]
+tags: [powerbi, data_type, data_dictionary, encoding, primary_key]
+---
+
 # Quy chuẩn Data Dictionary & Kiểu dữ liệu Power BI
 
 ## 1. Cấu trúc bảng Data Dictionary bắt buộc

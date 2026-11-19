@@ -68,7 +68,7 @@ def _select_analysis_columns(df: pd.DataFrame) -> Dict[str, Any]:
     # Prefer categorical columns with moderate cardinality (2..15) for readable charts
     cat_candidates = []
     for c in df.select_dtypes(include=["object", "string", "category", "bool"]).columns:
-        if c in id_cols or c in date_cols:
+        if c in id_cols or c in date_cols or c.lower() == "attention_tag":
             continue
         nu = int(df[c].nunique(dropna=True))
         if 2 <= nu <= 20:

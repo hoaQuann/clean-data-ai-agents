@@ -48,6 +48,12 @@ DIM_BUCKETS: List[tuple[str, str, tuple[str, ...], str]] = [
         ("employee", "staff", "manager", "role", "position", "education", "hr", "nhan_vien"),
         "Whole number",
     ),
+    (
+        "DimDataQuality",
+        "DataQualityKey",
+        ("attention_tag", "quality_flag", "review_tag"),
+        "Whole number; analyst attention tags for money/KPI outliers and data-entry fixes",
+    ),
 ]
 
 

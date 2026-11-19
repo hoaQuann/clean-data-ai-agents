@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 from langchain_core.tools import BaseTool, tool
 
-from src.analytics.cleaner import clean_dataframe
+from src.analytics.cleaner import clean_dataframe, diagnose_and_propose_cleaning_plan
 from src.analytics.eda_charts import generate_eda_charts
 from src.analytics.profiler import (
     build_data_dictionary,
@@ -98,19 +98,46 @@ def build_agent_tools(ctx: AnalysisWorkspaceContext) -> List[BaseTool]:
     """Build the full suite of LangChain tools bound to `ctx`."""
 
     @tool
-    def search_knowledge_base(query: str, top_k: int = 4) -> str:
-        """[RAG Knowledge Base] Tra cứu kho tri thức chuẩn hóa về kiểu dữ liệu Power BI, cấu trúc bảng DimDate 8 cột,
-        thiết kế Star Schema (Dim-Fact & Model Relationship), quy trình làm sạch/ngoại lai, quy tắc EDA & SQL DuckDB.
-        LUÔN gọi công cụ này trước khi thiết kế Data Dictionary, Star Schema hoặc khi cần kiểm tra quy ước nghiệp vụ.
+    def search_knowledge_base(
+        query: str,
+        top_k: int = 4,
+        domain: str = "",
+        applies_to: str = "",
+        include_global: bool = True,
+    ) -> str:
+        """[RAG Knowledge Base] Tra cứu kho tri thức chuẩn hóa (.md, .txt, .docx, .pdf) về kiểu dữ liệu Power BI,
+        bảng DimDate 8 cột, Star Schema, quy tắc Data Cleaning, EDA, SQL và quy ước riêng từng phòng ban.
+        Hỗ trợ lọc cứng theo metadata YAML frontmatter / thư mục con:
+        - `domain`: tên phòng ban (vd: 'hr', 'sales', 'finance', 'operations', 'marketing', 'global'). Bỏ trống để tìm toàn bộ.
+        - `applies_to`: nhóm tác vụ (vd: 'cleaning', 'data_dictionary', 'star_schema', 'eda', 'sql', 'connectors', 'reporting').
+        - `include_global`: mặc định True để kết hợp quy chuẩn chung (`global`) cùng quy ước riêng của phòng ban.
+        LUÔN gọi công cụ này trước khi đề xuất Clean, tạo Data Dictionary, Star Schema hoặc tính KPI nghiệp vụ.
         """
         kb = get_knowledge_base()
-        results = kb.search(query=query, k=max(1, min(top_k, 8)))
+        results = kb.search(
+            query=query,
+            k=max(1, min(top_k, 8)),
+            domain=domain,
+            applies_to=applies_to,
+            include_global=include_global,
+        )
+        available_domains = ", ".join(kb.list_domains())
         if not results:
-            return "Không tìm thấy tài liệu phù hợp trong Knowledge Base."
-        blocks = []
+            return (
+                f"Không tìm thấy tài liệu phù hợp trong Knowledge Base "
+                f"(filter: domain='{domain}', applies_to='{applies_to}'). "
+                f"Các domain hiện có: {available_domains}."
+            )
+        blocks = [f"Các domain khả dụng trong kho tri thức: `{available_domains}`"]
         for idx, (doc, score) in enumerate(results, start=1):
-            src = doc.metadata.get("source", "unknown")
-            blocks.append(f"[{idx}] Nguồn: `{src}` (score={score:.3f})\n{doc.page_content}")
+            m = doc.metadata or {}
+            src = m.get("source", "unknown")
+            dom = m.get("domain", "global")
+            app_to = ", ".join(m.get("applies_to", ["all"]))
+            blocks.append(
+                f"[{idx}] Nguồn: `{src}` | Domain: `{dom}` | Applies to: `{app_to}` (score={score:.3f})\n"
+                f"{doc.page_content}"
+            )
         return "\n\n---\n\n".join(blocks)
 
     @tool
@@ -222,17 +249,41 @@ def build_agent_tools(ctx: AnalysisWorkspaceContext) -> List[BaseTool]:
         return json.dumps(profile, ensure_ascii=False, indent=2, default=str)
 
     @tool
-    def clean_dataset(cap_outliers: bool = False) -> str:
-        """[Data Cleaning] Làm sạch dữ liệu đang mở: chuẩn hóa tên cột & chuỗi, xử lý null giả, xóa dòng trùng lặp,
-        chuẩn hóa cột ngày về YYYY-MM-DD, điền giá trị thiếu hợp lý, kiểm tra ngoại lai (tùy chọn cap_outliers=True để Winsorize).
-        Sau khi chạy sẽ tự động đăng ký bảng `cleaned_data` vào DuckDB SQL.
+    def propose_cleaning_plan() -> str:
+        """[Cleaning Diagnosis — Human-in-the-Loop] Phân tích nguyên nhân nghiệp vụ của từng vấn đề trong dữ liệu đang mở:
+        - Phân biệt ngoại lai bản chất nghiệp vụ (lương Giám đốc, doanh thu/chi phí VIP, KPI) -> đề xuất gắn nhãn `Attention_Tag`.
+        - Phát hiện lỗi nhập liệu phi logic (tuổi > 100, tuổi/thời lượng/số lượng bị âm) -> đề xuất `abs_value` hoặc thay bằng Q2 Median / Mean / lược bỏ dòng.
+        - Đánh giá null (lược bỏ dòng khi ít, hoặc điền `mean()`, `Q2 median()`, `mode()`, `'Unknown'`).
+        LUÔN gọi công cụ này TRƯỚC `clean_dataset` trong hội thoại để trình bày bảng đề xuất và hỏi ý kiến Data Analyst.
+        """
+        if ctx.raw_df is None:
+            return "Lỗi: Chưa nạp dữ liệu. Hãy nạp CSV hoặc DB/Google Sheets trước."
+        proposal = diagnose_and_propose_cleaning_plan(ctx.raw_df, dataset_name=ctx.dataset_name)
+        return json.dumps(proposal, ensure_ascii=False, indent=2, default=str)
+
+    @tool
+    def clean_dataset(cleaning_plan_json: str = "", cap_outliers: bool = False) -> str:
+        """[Data Cleaning] Thực thi làm sạch dữ liệu theo phương án Data Analyst đã xác nhận (hoặc phương án đề xuất chuẩn nghiệp vụ).
+        Tham số `cleaning_plan_json` (tùy chọn): chuỗi JSON ánh xạ tên cột sang hành động cụ thể, ví dụ:
+        `{"Age": {"negative": "abs_value", "impossible": "replace_impossible_median"}, "Salary": {"outlier": "tag_attention", "null": "impute_median"}, "Department": {"null": "impute_mode"}}`.
+        Các mã hành động hỗ trợ: `drop_rows`, `impute_mean`, `impute_median`, `impute_mode`, `impute_unknown`, `abs_value`,
+        `replace_impossible_median`, `replace_impossible_mean`, `tag_attention`, `cap_iqr`, `keep`.
+        Tự động tạo cột `Attention_Tag` đánh nhãn các dòng tiền/KPI hoặc lỗi đã sửa cần Analyst chú ý, và đăng ký `cleaned_data` vào DuckDB.
         """
         if ctx.raw_df is None:
             return "Lỗi: Chưa nạp file CSV. Hãy gọi `profile_dataset` với đường dẫn CSV trước."
+        parsed_plan = None
+        if cleaning_plan_json.strip():
+            try:
+                parsed_plan = json.loads(cleaning_plan_json)
+            except Exception as exc:
+                return f"Lỗi định dạng JSON trong `cleaning_plan_json`: {exc}"
+
         cleaned_csv = ctx.output_dir / "cleaned_data.csv"
         cleaned_df, report = clean_dataframe(
             ctx.raw_df,
             cap_outliers=cap_outliers,
+            cleaning_plan=parsed_plan,
             output_csv_path=cleaned_csv,
         )
         ctx.cleaned_df = cleaned_df
@@ -405,6 +456,7 @@ def build_agent_tools(ctx: AnalysisWorkspaceContext) -> List[BaseTool]:
         load_sqlserver_data,
         load_google_sheet_data,
         profile_dataset,
+        propose_cleaning_plan,
         clean_dataset,
         generate_data_dictionary,
         classify_feature_groups,

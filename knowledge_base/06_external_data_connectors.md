@@ -1,3 +1,11 @@
+---
+title: Hướng dẫn Kết nối Dữ liệu ngoài CSV (PostgreSQL, SQL Server, Google Sheets) & Xuất báo cáo Word
+domain: global
+applies_to: [connectors, reporting]
+datasets: [all]
+tags: [postgresql, sqlserver, google_sheets, docx, connectors]
+---
+
 # Hướng dẫn Kết nối Dữ liệu ngoài CSV (PostgreSQL, SQL Server, Google Sheets) & Xuất báo cáo Word (.docx)
 
 ## 1. Kết nối cơ sở dữ liệu quan hệ (PostgreSQL & SQL Server)

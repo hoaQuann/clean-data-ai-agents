@@ -31,6 +31,11 @@ class Settings(BaseSettings):
         alias="GEMINI_PRO_MODEL",
         description="Pro Gemini model for Star Schema design, Data Dictionary descriptions, and EDA insight synthesis (e.g. gemini-4-neon or gemini-2.5-pro).",
     )
+    gemini_fallback_models: str = Field(
+        default="gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash",
+        alias="GEMINI_FALLBACK_MODELS",
+        description="Comma-separated fallback Gemini models used automatically when primary model returns 503 UNAVAILABLE or 429.",
+    )
     gemini_embedding_model: str = Field(
         default="models/text-embedding-004",
         alias="GEMINI_EMBEDDING_MODEL",
@@ -86,6 +91,10 @@ class Settings(BaseSettings):
     @property
     def morning_sources_path(self) -> Path:
         return self.resolve_path(self.morning_sources_file)
+
+    @property
+    def fallback_model_list(self) -> list[str]:
+        return [m.strip() for m in (self.gemini_fallback_models or "").split(",") if m.strip()]
 
     def ensure_directories(self) -> None:
         for path in [

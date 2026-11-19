@@ -56,6 +56,26 @@ class LocalHashEmbeddings(Embeddings):
         return self._embed_single(text)
 
 
+def get_llm_by_name(
+    model_name: str,
+    temperature: float | None = None,
+    max_retries: int = 2,
+) -> ChatGoogleGenerativeAI:
+    """Instantiate a LangChain ChatGoogleGenerativeAI for an explicit Gemini model name."""
+    if not has_valid_api_key():
+        raise ValueError(
+            "GOOGLE_API_KEY chưa được cấu hình trong file .env. "
+            "Vui lòng tạo file .env từ .env.example và điền GOOGLE_API_KEY của bạn."
+        )
+    temp = settings.llm_temperature if temperature is None else temperature
+    return ChatGoogleGenerativeAI(
+        model=model_name.strip(),
+        google_api_key=settings.google_api_key,
+        temperature=temp,
+        max_retries=max_retries,
+    )
+
+
 def get_llm(role: LLMRole = "fast", temperature: float | None = None) -> ChatGoogleGenerativeAI:
     """Return a LangChain ChatGoogleGenerativeAI instance tailored to the task role.
 
@@ -64,23 +84,50 @@ def get_llm(role: LLMRole = "fast", temperature: float | None = None) -> ChatGoo
     - `pro`  (`GEMINI_PRO_MODEL`):  Complex Star Schema design, Data Dictionary business descriptions,
                                     semantic feature grouping, and executive EDA insight synthesis.
     """
-    if not has_valid_api_key():
-        raise ValueError(
-            "GOOGLE_API_KEY chưa được cấu hình trong file .env. "
-            "Vui lòng tạo file .env từ .env.example và điền GOOGLE_API_KEY của bạn."
-        )
-
     model_name = (
         settings.gemini_pro_model if role == "pro" else settings.gemini_fast_model
     )
-    temp = settings.llm_temperature if temperature is None else temperature
+    return get_llm_by_name(model_name=model_name, temperature=temperature)
 
-    return ChatGoogleGenerativeAI(
-        model=model_name,
-        google_api_key=settings.google_api_key,
-        temperature=temp,
-        max_retries=2,
+
+def get_candidate_models(role: LLMRole = "fast", preferred_model: str = "") -> List[str]:
+    """Return deduplicated ordered model list: [preferred/primary, secondary_role, ...fallbacks]."""
+    primary = preferred_model.strip() or (
+        settings.gemini_pro_model if role == "pro" else settings.gemini_fast_model
     )
+    secondary = settings.gemini_fast_model if role == "pro" else settings.gemini_pro_model
+    raw_order = [primary, secondary, *settings.fallback_model_list]
+    seen: set[str] = set()
+    ordered: List[str] = []
+    for name in raw_order:
+        clean = (name or "").strip()
+        if clean and clean not in seen:
+            seen.add(clean)
+            ordered.append(clean)
+    return ordered
+
+
+def is_transient_or_unavailable_error(exc: Exception) -> bool:
+    """Return True when Gemini API returns transient overload (503/429/500) or model-not-found (404)."""
+    msg = f"{type(exc).__name__}: {exc}".lower()
+    markers = (
+        "503",
+        "unavailable",
+        "high demand",
+        "overloaded",
+        "429",
+        "resource_exhausted",
+        "quota",
+        "rate limit",
+        "500",
+        "internal",
+        "404",
+        "not_found",
+        "not found",
+        "deadline",
+        "timeout",
+    )
+    return any(m in msg for m in markers)
 
 
 def get_fast_llm(temperature: float | None = None) -> ChatGoogleGenerativeAI:
