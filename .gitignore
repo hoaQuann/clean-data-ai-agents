@@ -1,0 +1,30 @@
+# Environment & secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Runtime generated data
+data/outputs/*
+!data/outputs/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/memory/*.db
+data/memory/*.db-shm
+data/memory/*.db-wal
+data/vectorstore/*
+!data/vectorstore/.gitkeep
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

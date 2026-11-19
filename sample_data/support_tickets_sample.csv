@@ -1,0 +1,244 @@
+﻿TicketID,CreatedDate,IssueCategory,Priority,CustomerSegment,Region,ProductName,PlanType,SupportChannel,SupportPath,FirstResponseMins,ResolutionHours,SupportCost,CSATScore,IsSLABreached
+TK-10001,2026-02-27,Billing Error,High,SMB,North America,BI Connector,Monthly,Email,Tier 1 Direct,80.4,12.01,79.93,5,True
+TK-10002,2026-04-25,Login Failure,Critical,SMB,North America,Cloud Analytics Pro,Annual,Live Chat,Tier 1 -> Tier 2,9.8,2.28,29.66,5,False
+TK-10003,2026-08-05,Billing Error,High,Enterprise,North America,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,83.1,10.94,75.68,5,False
+TK-10004,2026-04-30,Data Sync Bug,Medium,SMB,APAC,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,110.8,22.44,127.63,4,False
+TK-10005,2026-10-07,Performance Slow,High,Enterprise,APAC,Starter Suite,Monthly,Phone,VIP Escalation,14.6,12.22,81.75,4,True
+TK-10006,2026-01-04,Login Failure,Critical,SMB,,Starter Suite,Monthly,Phone,VIP Escalation,18.5,5.19,50.6,5,False
+TK-10007,2026-05-23,Login Failure,Critical,Enterprise,APAC,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,23.1,4.79,44.21,5,False
+TK-10008,2026-02-17,Performance Slow,High,Enterprise,North America,BI Connector,Monthly,Phone,VIP Escalation,34.0,12.36,90.63,4,True
+TK-10009,2026-05-16,Billing Error,High,SMB,North America,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,16.6,9.31,66.23,5,False
+TK-10010,2026-07-13,Billing Error,High,SMB,APAC,BI Connector,Monthly,Phone,VIP Escalation,16.2,10.62,63.09,5,False
+TK-10011,2026-04-09,Account Setup,Low,Enterprise,North America,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,102.6,44.03,222.82,3,True
+TK-10012,2026-05-29,Billing Error,High,Enterprise,APAC,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,31.1,11.39,77.77,5,False
+TK-10013,2026-05-23,Performance Slow,High,SMB,North America,BI Connector,Monthly,Email,Tier 1 Direct,95.9,185.5,960.0,5,True
+TK-10014,2026-07-09,Feature Request,Low,Enterprise,APAC,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,23.5,20.26,111.18,4,False
+TK-10015,2026-03-29,Data Sync Bug,Medium,SMB,North America,Data Sync Hub,Annual,Email,Tier 1 Direct,115.9,,108.23,5,False
+TK-10016,2026-08-25,Performance Slow,High,Mid-Market,APAC,Data Sync Hub,Annual,Phone,VIP Escalation,23.3,5.45,44.95,5,False
+TK-10017,2026-01-29,Login Failure,Critical,Enterprise,North America,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,39.1,6.67,47.42,4,False
+TK-10018,2026-05-18,Billing Error,High,Enterprise,APAC,BI Connector,Monthly,Email,Tier 1 Direct,92.3,13.83,75.4,4,True
+TK-10019,2026-09-13,Performance Slow,High,SMB,N/A,Starter Suite,Monthly,Email,Tier 1 Direct,102.0,7.97,56.78,5,False
+TK-10020,2026-05-16,Login Failure,Critical,Enterprise,APAC,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,30.2,4.8,44.87,5,False
+TK-10021,2026-07-24,Feature Request,Low,Enterprise,APAC,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,18.7,40.93,210.06,3,True
+TK-10022,2026-02-16,Billing Error,High,Enterprise,North America,Data Sync Hub,Annual,Email,Tier 1 Direct,101.8,7.05,48.44,5,False
+TK-10023,2026-08-05,Data Sync Bug,Medium,Enterprise,North America,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,34.3,25.17,,4,False
+TK-10024,2026-08-28,Data Sync Bug,Medium,Mid-Market,APAC,Cloud Analytics Pro,Annual,Live Chat,Tier 1 -> Tier 2,26.9,19.21,98.28,4,False
+TK-10025,2026-10-02,Feature Request,Low,SMB,North America,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,14.0,21.71,123.72,4,False
+TK-10026,2026-05-31,Performance Slow,High,Enterprise,APAC,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,46.2,9.75,62.0,5,False
+TK-10027,2026-05-15,Data Sync Bug,Medium,Enterprise,APAC,Cloud Analytics Pro,Annual,Phone,VIP Escalation,25.1,15.84,87.06,4,False
+TK-10028,2026-09-17,Data Sync Bug,Medium,Enterprise,APAC,Data Sync Hub,Annual,Phone,VIP Escalation,3.8,27.55,151.69,4,False
+TK-10029,2026-03-24,Data Sync Bug,Medium,SMB,APAC,Cloud Analytics Pro,Annual,Phone,VIP Escalation,7.8,18.08,104.35,4,False
+TK-10030,2026-09-08,Billing Error,High,Enterprise,North America,BI Connector,Monthly,Phone,VIP Escalation,28.3,11.77,84.32,4,False
+TK-10031,2026-05-03,Billing Error,High,Enterprise,APAC,Cloud Analytics Pro,Annual,Live Chat,Tier 1 -> Tier 2,30.5,7.62,55.62,5,False
+TK-10032,2026-09-06,Billing Error,High,SMB,APAC,Data Sync Hub,-,Email,Tier 1 Direct,100.0,13.76,92.87,4,True
+TK-10033,2026-09-01,Data Sync Bug,Medium,Enterprise,APAC,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,15.0,17.78,99.92,4,False
+TK-10034,2026-04-19,Data Sync Bug,Medium,SMB,North America,Data Sync Hub,Annual,Phone,VIP Escalation,24.9,26.19,132.84,4,False
+TK-10035,2026-07-24,Account Setup,Low,SMB,North America,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,39.7,39.39,218.08,5,True
+TK-10036,2026-09-22,Performance Slow,High,Enterprise,North America,Data Sync Hub,Annual,Email,Tier 1 Direct,81.1,12.37,62.9,5,True
+TK-10037,2026-02-02,Feature Request,Low,Enterprise,North America,Data Sync Hub,Annual,Email,Tier 1 Direct,89.2,27.22,143.32,4,False
+TK-10038,2026-01-04,Billing Error,High,SMB,North America,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,97.2,14.52,85.94,4,True
+TK-10039,2026-02-04,Billing Error,High,Mid-Market,APAC,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,88.2,5.47,43.63,5,False
+TK-10040,2026-05-23,Account Setup,Low,Mid-Market,Europe,Data Sync Hub,Annual,Email,Tier 1 Direct,108.8,142.0,780.5,3,True
+TK-10041,2026-08-31,Login Failure,Critical,Mid-Market,Europe,Starter Suite,Monthly,Email,Tier 1 Direct,84.8,3.91,50.41,4,False
+TK-10042,2026-02-18,Billing Error,High,SMB,North America,Starter Suite,Monthly,Phone,VIP Escalation,15.4,13.77,89.46,5,True
+TK-10043,2026-08-05,Performance Slow,High,Mid-Market,Europe,Cloud Analytics Pro,Annual,  Email  ,Tier 1 -> Tier 2,27.4,10.48,63.52,5,False
+TK-10044,2026-02-01,Performance Slow,High,SMB,North America,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,10.8,9.5,54.82,5,False
+TK-10045,2026-05-08,Login Failure,Critical,Enterprise,APAC,Starter Suite,Monthly,Email,Tier 1 Direct,97.2,8.11,55.75,5,False
+TK-10046,2026-08-05,Login Failure,Critical,Mid-Market,APAC,Starter Suite,Monthly,Email,Tier 1 Direct,98.1,7.65,51.67,5,False
+TK-10047,2026-02-08,Performance Slow,High,SMB,APAC,Cloud Analytics Pro,Annual,Live Chat,Tier 1 -> Tier 2,49.5,12.41,78.14,4,True
+TK-10048,2026-10-04,Billing Error,High,Enterprise,North America,Data Sync Hub,Annual,Email,Tier 1 Direct,410.0,6.49,60.03,5,False
+TK-10049,2026-07-28,Performance Slow,High,Mid-Market,Europe,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,48.5,9.74,57.07,4,False
+TK-10050,2026-01-31,Login Failure,Critical,Mid-Market,Europe,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,22.5,6.56,49.13,5,False
+TK-10051,2026-05-16,Performance Slow,High,Mid-Market,APAC,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,47.7,12.11,76.11,5,True
+TK-10052,2026-03-21,Login Failure,Critical,Mid-Market,APAC,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,27.3,2.12,22.59,4,False
+TK-10053,2026-10-05,Billing Error,High,SMB,North America,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,23.3,8.1,62.43,4,False
+TK-10054,2026-01-26,Data Sync Bug,Medium,Mid-Market,Europe,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,21.2,22.2,121.32,5,False
+TK-10055,2026-09-18,Billing Error,High,Enterprise,APAC,Cloud Analytics Pro,Annual,Live Chat,Tier 1 -> Tier 2,46.7,12.78,77.7,4,True
+TK-10056,2026-05-01,Performance Slow,High,Enterprise,North America,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,31.4,10.26,67.88,4,False
+TK-10057,2026-02-11,Performance Slow,High,SMB,North America,BI Connector,Monthly,Phone,VIP Escalation,31.2,11.3,88.04,5,False
+TK-10058,2026-04-15,Account Setup,Low,SMB,North America,BI Connector,Monthly,Email,Tier 1 Direct,91.0,26.78,135.69,4,False
+TK-10059,2026-05-16,Performance Slow,High,Enterprise,APAC,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,44.9,12.04,70.45,4,True
+TK-10060,2026-06-11,Billing Error,High,Enterprise,North America,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,25.7,3.91,29.67,5,False
+TK-10061,2026-02-07,Data Sync Bug,Medium,Enterprise,APAC,BI Connector,Monthly,Email,Tier 1 Direct,93.7,16.21,83.57,4,False
+TK-10062,2026-06-28,Billing Error,High,Enterprise,APAC,BI Connector,Monthly,Phone,VIP Escalation,10.0,18.03,96.51,5,True
+TK-10063,2026-03-22,Performance Slow,High,SMB,APAC,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,11.6,20.59,113.41,4,True
+TK-10064,2026-10-11,Feature Request,Low,SMB,North America,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,81.2,54.67,276.09,3,True
+TK-10065,2026-05-16,Billing Error,High,Enterprise,North America,Data Sync Hub,Annual,Phone,VIP Escalation,22.7,12.43,76.17,4,True
+TK-10066,2026-05-25,Data Sync Bug,Medium,Enterprise,APAC,BI Connector,Monthly,Email,Tier 1 Direct,91.3,20.43,116.55,4,False
+TK-10067,2026-05-16,Data Sync Bug,Medium,Mid-Market,Europe,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,42.2,25.11,138.28,4,False
+TK-10068,2026-02-17,Account Setup,Low,Mid-Market,Europe,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,28.0,36.57,187.02,4,True
+TK-10069,2026-01-02,Feature Request,Low,Enterprise,APAC,BI Connector,Monthly,Email,Tier 1 Direct,124.3,34.95,194.24,4,False
+TK-10070,2026-08-15,Data Sync Bug,Medium,SMB,North America,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,12.4,16.96,106.3,4,False
+TK-10071,2026-02-27,Billing Error,High,SMB,North America,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,3.6,12.58,83.78,5,True
+TK-10072,2026-07-09,Data Sync Bug,Medium,SMB,APAC,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,21.4,14.67,89.4,4,False
+TK-10073,2026-03-07,Billing Error,High,Mid-Market,APAC,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,26.6,10.04,64.05,5,False
+TK-10074,2026-07-03,Login Failure,Critical,SMB,North America,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,2.0,7.93,54.13,5,False
+TK-10075,2026-07-01,Data Sync Bug,Medium,Mid-Market,Europe,Data Sync Hub,Annual,Email,Tier 1 Direct,89.8,23.95,120.34,4,False
+TK-10076,2026-03-25,Login Failure,Critical,Mid-Market,Europe,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,73.5,8.35,63.28,4,False
+TK-10077,2026-06-20,Performance Slow,High,SMB,North America,Data Sync Hub,Annual,Phone,VIP Escalation,13.3,10.8,67.13,5,False
+TK-10078,2026-03-23,Account Setup,Low,Enterprise,North America,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,52.3,42.29,226.53,4,True
+TK-10079,2026-08-29,Login Failure,Critical,Enterprise,APAC,Starter Suite,Monthly,Phone,VIP Escalation,34.1,8.38,63.19,4,False
+TK-10080,2026-06-06,Login Failure,Critical,Enterprise,APAC,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,85.2,5.61,51.08,4,False
+TK-10081,2026-07-24,Feature Request,Low,Mid-Market,APAC,Cloud Analytics Pro,Annual,Phone,VIP Escalation,25.3,44.45,236.75,4,True
+TK-10082,2026-06-29,Account Setup,Low,SMB,APAC,Starter Suite,Monthly,Phone,VIP Escalation,38.2,55.66,272.17,3,True
+TK-10083,2026-01-15,Billing Error,High,Mid-Market,APAC,Data Sync Hub,Annual,Phone,VIP Escalation,20.7,7.13,61.69,5,False
+TK-10084,2026-01-20,Billing Error,High,SMB,APAC,Starter Suite,Monthly,Phone,VIP Escalation,13.8,8.69,59.49,4,False
+TK-10085,2026-06-10,Performance Slow,High,SMB,APAC,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,32.4,8.79,67.26,5,False
+TK-10086,2026-04-08,Feature Request,Low,Enterprise,North America,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,32.3,11.25,71.91,5,False
+TK-10087,2026-09-24,Data Sync Bug,Medium,SMB,North America,Data Sync Hub,Annual,Phone,VIP Escalation,2.0,32.67,169.34,4,False
+TK-10088,2026-08-09,Billing Error,High,SMB,North America,BI Connector,Monthly,Phone,VIP Escalation,48.7,5.78,47.85,5,False
+TK-10089,2026-03-05,Account Setup,Low,Mid-Market,APAC,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,39.4,29.83,166.64,4,False
+TK-10090,2026-06-17,Performance Slow,High,SMB,North America,BI Connector,Monthly,Email,Tier 1 Direct,98.8,11.77,68.3,4,False
+TK-10091,2026-04-09,Performance Slow,High,SMB,North America,Starter Suite,Monthly,Email,Tier 1 Direct,100.4,10.5,74.37,4,False
+TK-10092,2026-06-04,Performance Slow,High,SMB,APAC,Cloud Analytics Pro,Annual,Phone,VIP Escalation,48.7,10.59,63.47,4,False
+TK-10093,2026-05-27,Login Failure,Critical,Mid-Market,Europe,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,39.8,5.83,45.77,5,False
+TK-10094,2026-08-15,Performance Slow,High,SMB,North America,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,39.8,13.83,87.29,5,True
+TK-10095,2026-03-28,Account Setup,Low,Enterprise,North America,BI Connector,Monthly,Phone,VIP Escalation,2.0,33.78,188.88,3,False
+TK-10096,2026-02-17,Login Failure,Critical,SMB,North America,BI Connector,Monthly,Email,Tier 1 Direct,113.3,5.68,34.57,4,False
+TK-10097,2026-04-12,Login Failure,Critical,Enterprise,North America,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,83.9,2.86,34.44,5,False
+TK-10098,2026-09-01,Data Sync Bug,Medium,Enterprise,North America,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,8.2,23.82,116.13,4,False
+TK-10099,2026-04-10,Account Setup,Low,SMB,North America,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,34.4,30.9,169.34,4,False
+TK-10100,2026-07-24,Login Failure,Critical,Enterprise,APAC,Cloud Analytics Pro,Annual,Live Chat,Tier 1 -> Tier 2,31.2,6.75,53.51,4,False
+TK-10101,2026-08-06,Login Failure,Critical,Enterprise,APAC,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,30.8,5.2,48.03,5,False
+TK-10102,2026-10-13,Login Failure,Critical,Enterprise,North America,Starter Suite,Monthly,Email,Tier 1 Direct,91.3,6.36,47.45,5,False
+TK-10103,2026-08-26,Account Setup,Low,SMB,APAC,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,9.8,14.47,77.1,3,False
+TK-10104,2026-09-16,Performance Slow,High,SMB,APAC,Starter Suite,Monthly,Email,Tier 1 Direct,105.5,8.76,57.76,5,False
+TK-10105,2026-09-01,Performance Slow,High,Mid-Market,APAC,Data Sync Hub,Annual,Phone,VIP Escalation,46.6,14.59,86.85,5,True
+TK-10106,2026-09-24,Performance Slow,High,SMB,North America,Data Sync Hub,Annual,Phone,VIP Escalation,16.3,11.3,67.81,4,False
+TK-10107,2026-08-14,Billing Error,High,SMB,North America,BI Connector,Monthly,Email,Tier 1 Direct,90.0,8.07,61.56,5,False
+TK-10108,2026-05-20,Feature Request,Low,Mid-Market,APAC,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,100.5,21.07,111.32,4,False
+TK-10109,2026-03-19,Login Failure,Critical,Mid-Market,Europe,Data Sync Hub,Annual,Email,Tier 1 Direct,69.4,5.28,49.11,4,False
+TK-10110,2026-02-02,Performance Slow,High,Mid-Market,Europe,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,13.0,9.24,57.64,5,False
+TK-10111,2026-08-01,Billing Error,High,Enterprise,APAC,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,32.6,10.38,69.66,5,False
+TK-10112,2026-01-11,Data Sync Bug,Medium,Mid-Market,Europe,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,7.3,19.74,118.7,4,False
+TK-10113,2026-06-30,Feature Request,Low,Mid-Market,Europe,Starter Suite,Monthly,Email,Tier 1 Direct,100.4,48.04,245.34,3,True
+TK-10114,2026-09-07,Login Failure,Critical,Mid-Market,APAC,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,57.1,8.72,59.87,5,False
+TK-10115,2026-01-15,Performance Slow,High,Mid-Market,APAC,Starter Suite,Monthly,Email,Tier 1 Direct,83.2,14.55,89.28,4,True
+TK-10116,2026-08-28,Login Failure,Critical,SMB,APAC,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,16.3,6.02,36.26,4,False
+TK-10117,2026-10-16,Account Setup,Low,Enterprise,North America,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,21.6,23.93,129.76,5,False
+TK-10118,2026-03-11,Performance Slow,High,Enterprise,APAC,Cloud Analytics Pro,Annual,Phone,VIP Escalation,14.5,14.65,89.85,4,True
+TK-10119,2026-07-14,Feature Request,Low,Enterprise,APAC,Starter Suite,Monthly,Phone,VIP Escalation,30.6,32.93,178.44,4,False
+TK-10120,2026-06-22,Performance Slow,High,Mid-Market,APAC,Starter Suite,Monthly,Phone,VIP Escalation,12.0,14.51,86.96,5,True
+TK-10121,2026-02-11,Performance Slow,High,Enterprise,North America,Cloud Analytics Pro,Annual,Phone,VIP Escalation,48.1,11.74,74.36,5,False
+TK-10122,2026-04-25,Account Setup,Low,Enterprise,North America,Cloud Analytics Pro,Annual,Live Chat,Tier 1 -> Tier 2,25.6,35.39,181.04,4,False
+TK-10123,2026-05-07,Login Failure,Critical,Enterprise,North America,Data Sync Hub,Annual,Email,Tier 1 Direct,104.3,4.09,44.48,5,False
+TK-10124,2026-03-06,Performance Slow,High,SMB,North America,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,101.4,10.06,63.78,5,False
+TK-10125,2026-08-27,Account Setup,Low,Mid-Market,APAC,BI Connector,Monthly,Email,Tier 1 Direct,90.3,16.22,82.1,4,False
+TK-10126,2026-02-28,Login Failure,Critical,Mid-Market,APAC,Cloud Analytics Pro,Annual,Live Chat,Tier 1 -> Tier 2,40.5,7.75,50.14,4,False
+TK-10127,2026-06-09,Data Sync Bug,Medium,SMB,North America,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,20.4,2.43,45.28,5,False
+TK-10128,2026-04-12,Billing Error,High,SMB,APAC,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,34.5,9.15,51.32,4,False
+TK-10129,2026-06-04,Account Setup,Low,SMB,APAC,Cloud Analytics Pro,Annual,Live Chat,Tier 1 -> Tier 2,26.8,37.07,199.22,4,True
+TK-10130,2026-06-27,Data Sync Bug,Medium,Mid-Market,Europe,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,18.4,26.41,149.28,5,False
+TK-10131,2026-09-17,Account Setup,Low,Mid-Market,APAC,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,15.6,25.52,147.9,4,False
+TK-10132,2026-09-08,Billing Error,High,Mid-Market,Europe,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,21.8,15.63,101.7,4,True
+TK-10133,2026-03-20,Performance Slow,High,Enterprise,APAC,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,49.9,11.85,71.94,4,False
+TK-10134,2026-08-27,Performance Slow,High,SMB,North America,BI Connector,Monthly,Phone,VIP Escalation,34.3,9.52,53.04,5,False
+TK-10135,2026-05-06,Billing Error,High,Mid-Market,APAC,Starter Suite,Monthly,Email,Tier 1 Direct,111.1,9.22,46.23,4,False
+TK-10136,2026-08-26,Data Sync Bug,Medium,SMB,APAC,Starter Suite,Monthly,Phone,VIP Escalation,16.4,10.87,71.24,4,False
+TK-10137,2026-01-15,Performance Slow,High,Mid-Market,APAC,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,25.8,10.16,67.58,4,False
+TK-10138,2026-04-19,Feature Request,Low,Mid-Market,APAC,BI Connector,Monthly,Phone,VIP Escalation,37.3,43.63,227.75,4,True
+TK-10139,2026-05-22,Data Sync Bug,Medium,Enterprise,North America,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,56.5,23.96,131.24,4,False
+TK-10140,2026-05-04,Account Setup,Low,Mid-Market,Europe,Starter Suite,Monthly,Email,Tier 1 Direct,80.5,27.86,142.25,4,False
+TK-10141,2026-09-01,Account Setup,Low,SMB,North America,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,32.7,35.24,185.72,3,False
+TK-10142,2026-01-09,Billing Error,High,Mid-Market,APAC,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,38.4,13.97,83.32,4,True
+TK-10143,2026-05-05,Feature Request,Low,SMB,North America,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,30.6,41.92,207.71,3,True
+TK-10144,2026-10-11,Data Sync Bug,Medium,Mid-Market,APAC,Starter Suite,Monthly,Phone,VIP Escalation,15.4,23.73,131.95,3,False
+TK-10145,2026-06-30,Account Setup,Low,Mid-Market,Europe,BI Connector,Monthly,Phone,VIP Escalation,45.5,50.43,255.9,3,True
+TK-10146,2026-05-09,Login Failure,Critical,Enterprise,North America,Data Sync Hub,Annual,Phone,VIP Escalation,11.8,1.52,23.31,4,False
+TK-10147,2026-03-03,Account Setup,Low,SMB,APAC,Data Sync Hub,Annual,Email,Tier 1 Direct,123.0,43.72,218.02,3,True
+TK-10148,2026-04-21,Account Setup,Low,Mid-Market,Europe,BI Connector,Monthly,Phone,VIP Escalation,50.6,38.54,193.12,4,True
+TK-10149,2026-02-21,Login Failure,Critical,Mid-Market,APAC,Data Sync Hub,Annual,Phone,VIP Escalation,4.9,8.51,50.1,4,False
+TK-10150,2026-04-02,Feature Request,Low,Enterprise,North America,Data Sync Hub,Annual,Phone,VIP Escalation,39.4,30.38,163.88,3,False
+TK-10151,2026-01-24,Billing Error,High,SMB,APAC,BI Connector,Monthly,Email,Tier 1 Direct,86.9,12.7,86.61,4,True
+TK-10152,2026-09-09,Billing Error,High,Enterprise,North America,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,35.6,8.9,65.23,5,False
+TK-10153,2026-09-03,Performance Slow,High,Mid-Market,APAC,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,35.5,5.44,37.12,5,False
+TK-10154,2026-05-10,Performance Slow,High,Enterprise,North America,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,34.2,6.3,42.68,4,False
+TK-10155,2026-09-09,Billing Error,High,SMB,APAC,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,98.4,13.36,77.47,5,True
+TK-10156,2026-03-18,Data Sync Bug,Medium,Mid-Market,APAC,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,95.4,19.09,110.43,4,False
+TK-10157,2026-03-02,Data Sync Bug,Medium,Mid-Market,Europe,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,20.5,25.11,134.6,5,False
+TK-10158,2026-08-19,Performance Slow,High,Mid-Market,APAC,Starter Suite,Monthly,Phone,VIP Escalation,2.0,7.57,64.43,5,False
+TK-10159,2026-01-31,Data Sync Bug,Medium,SMB,North America,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,67.9,19.33,107.8,4,False
+TK-10160,2026-04-19,Feature Request,Low,SMB,North America,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,79.4,33.95,183.03,4,False
+TK-10161,2026-05-03,Login Failure,Critical,SMB,APAC,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,104.8,3.03,45.73,5,False
+TK-10162,2026-01-02,Performance Slow,High,Mid-Market,Europe,Starter Suite,Monthly,Phone,VIP Escalation,26.0,9.89,68.98,4,False
+TK-10163,2026-01-17,Login Failure,Critical,Mid-Market,APAC,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,22.5,5.77,57.42,5,False
+TK-10164,2026-02-06,Account Setup,Low,Enterprise,APAC,BI Connector,Monthly,Email,Tier 1 Direct,79.5,54.01,278.36,3,True
+TK-10165,2026-08-06,Billing Error,High,SMB,APAC,Data Sync Hub,Annual,Email,Tier 1 Direct,97.5,8.13,64.5,4,False
+TK-10166,2026-05-17,Login Failure,Critical,Enterprise,North America,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,94.8,2.71,25.01,5,False
+TK-10167,2026-06-07,Data Sync Bug,Medium,SMB,North America,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,4.1,21.46,109.43,4,False
+TK-10168,2026-03-05,Performance Slow,High,SMB,North America,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,2.0,9.28,67.18,5,False
+TK-10169,2026-05-20,Data Sync Bug,Medium,SMB,APAC,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,9.6,17.29,105.56,4,False
+TK-10170,2026-02-11,Data Sync Bug,Medium,Enterprise,North America,Starter Suite,Monthly,Phone,VIP Escalation,33.9,37.73,199.74,3,True
+TK-10171,2026-05-09,Billing Error,High,Enterprise,North America,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,36.8,13.7,91.21,4,True
+TK-10172,2026-05-18,Data Sync Bug,Medium,Enterprise,North America,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,21.3,19.13,114.01,5,False
+TK-10173,2026-09-23,Account Setup,Low,Mid-Market,Europe,BI Connector,Monthly,Email,Tier 1 Direct,89.1,31.04,167.48,4,False
+TK-10174,2026-08-12,Account Setup,Low,Mid-Market,Europe,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,2.0,46.28,232.46,3,True
+TK-10175,2026-06-28,Performance Slow,High,Mid-Market,APAC,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,14.5,3.34,27.92,5,False
+TK-10176,2026-03-24,Feature Request,Low,Mid-Market,Europe,Starter Suite,Monthly,Phone,VIP Escalation,24.6,48.02,239.39,3,True
+TK-10177,2026-07-25,Data Sync Bug,Medium,Enterprise,North America,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,14.3,28.92,149.45,4,False
+TK-10178,2026-06-11,Feature Request,Low,Mid-Market,APAC,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,37.1,33.61,177.56,4,False
+TK-10179,2026-09-21,Billing Error,High,SMB,North America,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,27.8,7.58,52.64,4,False
+TK-10180,2026-01-28,Login Failure,Critical,SMB,APAC,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,37.6,2.92,29.59,4,False
+TK-10181,2026-08-15,Billing Error,High,Enterprise,APAC,BI Connector,Monthly,Email,Tier 1 Direct,110.8,10.68,53.91,4,False
+TK-10182,2026-05-28,Performance Slow,High,SMB,North America,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,48.5,7.95,57.6,5,False
+TK-10183,2026-01-15,Account Setup,Low,SMB,APAC,Data Sync Hub,Annual,Email,Tier 1 Direct,79.3,23.69,133.44,4,False
+TK-10184,2026-06-09,Data Sync Bug,Medium,Enterprise,North America,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,25.4,25.62,141.5,4,False
+TK-10185,2026-04-26,Billing Error,High,Mid-Market,Europe,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,106.3,13.57,71.93,3,True
+TK-10186,2026-09-13,Account Setup,Low,Mid-Market,APAC,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,44.6,46.82,233.76,2,True
+TK-10187,2026-09-05,Performance Slow,High,Enterprise,APAC,Starter Suite,Monthly,Email,Tier 1 Direct,108.0,11.33,83.5,5,False
+TK-10188,2026-07-16,Login Failure,Critical,SMB,APAC,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,15.5,4.89,41.3,5,False
+TK-10189,2026-05-22,Performance Slow,High,Mid-Market,APAC,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,56.7,7.65,65.94,5,False
+TK-10190,2026-05-25,Account Setup,Low,Mid-Market,APAC,Starter Suite,Monthly,Email,Tier 1 Direct,107.0,26.05,145.9,4,False
+TK-10191,2026-08-17,Data Sync Bug,Medium,Mid-Market,Europe,BI Connector,Monthly,Phone,VIP Escalation,36.9,30.25,166.5,4,False
+TK-10192,2026-10-10,Data Sync Bug,Medium,Mid-Market,Europe,Starter Suite,Monthly,Phone,VIP Escalation,3.0,24.25,133.73,4,False
+TK-10193,2026-04-07,Account Setup,Low,Enterprise,APAC,Starter Suite,Monthly,Email,Tier 1 Direct,118.5,22.18,134.59,5,False
+TK-10194,2026-07-30,Billing Error,High,Mid-Market,APAC,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,46.9,11.84,74.32,5,False
+TK-10195,2026-07-17,Account Setup,Low,SMB,North America,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,33.6,24.19,133.3,3,False
+TK-10196,2026-01-19,Login Failure,Critical,SMB,APAC,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,26.9,5.42,55.43,5,False
+TK-10197,2026-08-14,Billing Error,High,SMB,APAC,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,31.5,11.04,70.73,4,False
+TK-10198,2026-03-15,Performance Slow,High,SMB,North America,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,25.9,7.43,48.44,4,False
+TK-10199,2026-08-29,Feature Request,Low,Mid-Market,APAC,Starter Suite,Monthly,Live Chat,Tier 1 -> Tier 2,33.5,41.52,203.61,3,True
+TK-10200,2026-06-18,Account Setup,Low,SMB,APAC,Starter Suite,Monthly,Phone,VIP Escalation,42.8,46.75,246.73,3,True
+TK-10201,2026-09-07,Data Sync Bug,Medium,Enterprise,North America,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,79.8,16.42,98.23,4,False
+TK-10202,2026-05-28,Login Failure,Critical,SMB,North America,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,43.4,7.62,53.34,4,False
+TK-10203,2026-02-20,Account Setup,Low,SMB,North America,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,31.0,32.55,171.3,3,False
+TK-10204,2026-03-27,Account Setup,Low,Mid-Market,APAC,Cloud Analytics Pro,Annual,Live Chat,Tier 1 -> Tier 2,20.9,38.73,197.89,4,True
+TK-10205,2026-06-16,Billing Error,High,Mid-Market,APAC,BI Connector,Monthly,Phone,VIP Escalation,31.4,9.67,65.71,4,False
+TK-10206,2026-08-09,Login Failure,Critical,Enterprise,APAC,Starter Suite,Monthly,Email,Tier 1 Direct,115.1,4.71,32.82,4,False
+TK-10207,2026-03-29,Login Failure,Critical,Enterprise,North America,Starter Suite,Monthly,Email,Tier 1 Direct,95.4,2.43,29.74,5,False
+TK-10208,2026-09-12,Data Sync Bug,Medium,Enterprise,APAC,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,2.0,30.01,163.12,5,False
+TK-10209,2026-05-11,Performance Slow,High,Mid-Market,APAC,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,22.7,7.28,47.69,4,False
+TK-10210,2026-05-28,Account Setup,Low,SMB,APAC,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,48.0,32.48,184.22,4,False
+TK-10211,2026-08-15,Feature Request,Low,SMB,APAC,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,28.5,56.57,298.11,3,True
+TK-10212,2026-05-09,Performance Slow,High,Mid-Market,APAC,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,33.1,11.43,92.96,5,False
+TK-10213,2026-09-05,Billing Error,High,Enterprise,APAC,Starter Suite,Monthly,Phone,VIP Escalation,41.6,8.67,56.83,4,False
+TK-10214,2026-06-01,Account Setup,Low,Mid-Market,APAC,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,28.4,45.81,237.41,3,True
+TK-10215,2026-05-21,Billing Error,High,SMB,APAC,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,33.9,12.11,62.93,5,True
+TK-10216,2026-05-27,Login Failure,Critical,SMB,APAC,BI Connector,Monthly,Email,Tier 1 Direct,74.8,3.88,36.05,5,False
+TK-10217,2026-04-08,Data Sync Bug,Medium,Mid-Market,APAC,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,39.6,17.42,92.02,4,False
+TK-10218,2026-01-21,Feature Request,Low,Mid-Market,Europe,Cloud Analytics Pro,Annual,Phone,VIP Escalation,27.3,29.68,160.79,3,False
+TK-10219,2026-03-09,Billing Error,High,Mid-Market,APAC,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,28.9,13.39,69.3,4,True
+TK-10220,2026-03-31,Login Failure,Critical,Enterprise,APAC,BI Connector,Monthly,Phone,VIP Escalation,24.9,5.48,43.36,5,False
+TK-10221,2026-03-26,Feature Request,Low,Mid-Market,Europe,BI Connector,Monthly,Phone,VIP Escalation,41.3,38.44,193.37,3,True
+TK-10222,2026-02-28,Performance Slow,High,Enterprise,North America,Data Sync Hub,Annual,Email,Tier 1 Direct,99.0,7.39,61.19,4,False
+TK-10223,2026-07-23,Data Sync Bug,Medium,Mid-Market,APAC,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,4.1,5.49,38.66,4,False
+TK-10224,2026-01-08,Feature Request,Low,SMB,APAC,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,28.5,31.59,166.03,4,False
+TK-10225,2026-07-08,Account Setup,Low,SMB,North America,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,15.9,28.7,157.44,3,False
+TK-10226,2026-07-10,Billing Error,High,SMB,North America,Data Sync Hub,Annual,Web Portal,Self-Service -> Tier 1,29.4,12.29,75.42,5,True
+TK-10227,2026-01-13,Data Sync Bug,Medium,SMB,APAC,BI Connector,Monthly,Email,Tier 1 Direct,123.8,17.89,101.51,4,False
+TK-10228,2026-02-02,Account Setup,Low,Mid-Market,Europe,BI Connector,Monthly,Web Portal,Self-Service -> Tier 1,12.9,36.76,187.72,4,True
+TK-10229,2026-03-01,Login Failure,Critical,Enterprise,North America,Cloud Analytics Pro,Annual,Phone,VIP Escalation,19.3,6.42,54.91,5,False
+TK-10230,2026-09-10,Billing Error,High,Enterprise,North America,Data Sync Hub,Annual,Email,Tier 1 Direct,102.4,15.74,101.63,3,True
+TK-10231,2026-07-18,Performance Slow,High,Mid-Market,APAC,Starter Suite,Monthly,Email,Tier 1 Direct,82.9,9.95,66.04,4,False
+TK-10232,2026-08-01,Account Setup,Low,Enterprise,North America,Starter Suite,Monthly,Web Portal,Self-Service -> Tier 1,54.4,34.21,179.39,4,False
+TK-10233,2026-05-24,Billing Error,High,SMB,North America,BI Connector,Monthly,Email,Tier 1 Direct,96.1,10.23,66.63,5,False
+TK-10234,2026-08-16,Performance Slow,High,Enterprise,APAC,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,51.1,14.85,90.55,5,True
+TK-10235,2026-07-08,Data Sync Bug,Medium,SMB,North America,BI Connector,Monthly,Live Chat,Tier 1 -> Tier 2,26.8,14.4,92.51,5,False
+TK-10236,2026-07-23,Feature Request,Low,Enterprise,APAC,Cloud Analytics Pro,Annual,Web Portal,Self-Service -> Tier 1,40.4,38.29,203.07,4,True
+TK-10237,2026-02-16,Account Setup,Low,Enterprise,APAC,Cloud Analytics Pro,Annual,Live Chat,Tier 1 -> Tier 2,23.0,39.13,206.05,2,True
+TK-10238,2026-06-20,Login Failure,Critical,Enterprise,APAC,Data Sync Hub,Annual,Live Chat,Tier 1 -> Tier 2,2.0,6.13,35.91,5,False
+TK-10239,2026-10-11,Login Failure,Critical,SMB,APAC,Data Sync Hub,Annual,Email,Tier 1 Direct,78.7,6.29,43.25,5,False
+TK-10240,2026-06-18,Login Failure,Critical,SMB,APAC,Cloud Analytics Pro,Annual,Phone,VIP Escalation,59.4,4.7,40.31,5,False
+TK-10004,2026-04-30,Data Sync Bug,Medium,SMB,APAC,Cloud Analytics Pro,Annual,Email,Tier 1 Direct,110.8,22.44,127.63,4,False
+TK-10016,2026-08-25,Performance Slow,High,Mid-Market,APAC,Data Sync Hub,Annual,Phone,VIP Escalation,23.3,5.45,44.95,5,False
+TK-10028,2026-09-17,Data Sync Bug,Medium,Enterprise,APAC,Data Sync Hub,Annual,Phone,VIP Escalation,3.8,27.55,151.69,4,False

@@ -1,0 +1,25 @@
+{
+  "sources": [
+    {
+      "enabled": false,
+      "name": "daily_postgres_orders",
+      "type": "postgres",
+      "connection_url": "",
+      "table_or_query": "SELECT * FROM public.orders WHERE order_date >= CURRENT_DATE - INTERVAL '90 days'"
+    },
+    {
+      "enabled": false,
+      "name": "daily_sqlserver_tickets",
+      "type": "sqlserver",
+      "connection_url": "",
+      "table_or_query": "dbo.SupportTickets"
+    },
+    {
+      "enabled": false,
+      "name": "daily_gsheet_sales",
+      "type": "gsheet",
+      "sheet_url_or_id": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit#gid=0",
+      "worksheet_name": ""
+    }
+  ]
+}
