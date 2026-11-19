@@ -298,15 +298,17 @@ with tab_chat:
                     st.image(chart_p, use_container_width=True)
 
     # Suggested quick prompts
-    qcols = st.columns(4)
+    qcols = st.columns(5)
     quick_prompt = None
-    if qcols[0].button("🔍 Profile & Đề xuất phương án Clean"):
+    if qcols[0].button("🔍 Profile & Đề xuất Clean"):
         quick_prompt = "Hãy profile dữ liệu (.info, .describe, .describe('O')), chẩn đoán bản chất null/ngoại lai/lỗi nhập liệu và đề xuất bảng phương án làm sạch để tôi duyệt trước khi clean."
-    if qcols[1].button("📐 Tạo Data Dictionary & Dim-Fact"):
+    if qcols[1].button("📐 Data Dict & Dim-Fact"):
         quick_prompt = "Tra cứu quy chuẩn Power BI trong RAG, sau đó tạo Data Dictionary, phân nhóm cột, xây dựng Star Schema (bắt buộc có DimDate) và bảng Model Relationship."
-    if qcols[2].button("📈 Vẽ 5 biểu đồ EDA + Xuất báo cáo"):
-        quick_prompt = "Hãy vẽ đủ 5 biểu đồ EDA chuẩn bằng Python, rút ra insights chính kèm biểu đồ và xuất báo cáo hoàn chỉnh."
-    if qcols[3].button("🧮 Truy vấn SQL kiểm chứng Top KPI"):
+    if qcols[2].button("🎯 Tìm & Đề xuất KPIs"):
+        quick_prompt = "Hãy tra cứu kho tri thức RAG và phân tích dữ liệu để trích xuất các KPIs cốt lõi quan trọng nhất, đồng thời đề xuất thêm các KPIs tạo mới kèm công thức DAX/SQL và cách chuyển hóa cột dữ liệu."
+    if qcols[3].button("📈 5 biểu đồ EDA + Report"):
+        quick_prompt = "Hãy vẽ đủ 5 biểu đồ EDA chuẩn bằng Python, rút ra insights chính kèm biểu đồ, tổng hợp KPIs và xuất báo cáo hoàn chỉnh (.docx, .html, .md, .xlsx)."
+    if qcols[4].button("🧮 Truy vấn SQL Top KPI"):
         quick_prompt = "Dùng SQL DuckDB kiểm tra số dòng và tổng hợp chỉ số chính theo nhóm phân loại cao nhất."
 
     prompt_text = st.chat_input("Nhập yêu cầu phân tích, câu hỏi SQL/Python hoặc quy ước muốn Agent ghi nhớ...")
@@ -395,22 +397,25 @@ with tab_pipeline:
             except Exception as exc:
                 st.warning(f"Không thể quét đề xuất làm sạch: {exc}")
 
-    col_a, col_b, col_c = st.columns([2, 1, 1])
-    use_llm_opt = col_b.checkbox("Bật Gemini Pro Insights", value=has_valid_api_key(), disabled=not has_valid_api_key())
-    cap_outliers_opt = col_c.checkbox("Cap Outliers mặc định (IQR)", value=False)
+    col_a, col_b, col_c, col_d = st.columns([2.2, 1.0, 1.0, 1.0])
+    kb_domains = ["(Tự động - global)"] + [d for d in kb.list_domains() if d != "global"]
+    pipe_domain_sel = col_b.selectbox("Domain RAG", options=kb_domains, key="pipe_domain_sel")
+    use_llm_opt = col_c.checkbox("Bật Gemini Pro Insights", value=has_valid_api_key(), disabled=not has_valid_api_key())
+    cap_outliers_opt = col_d.checkbox("Cap Outliers (IQR)", value=False)
 
-    if col_a.button("🚀 Chạy Full Pipeline (Clean -> Dim-Fact -> EDA -> Report)", type="primary", use_container_width=True):
+    if col_a.button("🚀 Chạy Full Pipeline (Clean -> Dim-Fact -> KPIs -> EDA -> Report)", type="primary", use_container_width=True):
         if not st.session_state.active_csv_path:
             st.error("Hãy tải lên hoặc chọn một nguồn dữ liệu ở thanh bên trái trước.")
         else:
-            with st.spinner("Đang làm sạch theo phương án đã duyệt, thiết kế Dim-Fact + DimDate, vẽ 5 biểu đồ EDA và xuất báo cáo..."):
+            with st.spinner("Đang làm sạch theo phương án đã duyệt, trích xuất KPIs, thiết kế Dim-Fact + DimDate, vẽ 5 biểu đồ EDA và xuất báo cáo..."):
                 st.session_state.pipeline_result = run_full_automated_pipeline(
                     csv_path=st.session_state.active_csv_path,
                     use_llm=use_llm_opt,
                     cap_outliers=cap_outliers_opt,
                     cleaning_plan=custom_cleaning_plan or None,
+                    domain="" if pipe_domain_sel.startswith("(Tự động") else pipe_domain_sel,
                 )
-            st.success("Hoàn tất trọn bộ phân tích và xuất báo cáo!")
+            st.success("Hoàn tất trọn bộ phân tích, trích xuất KPIs và xuất báo cáo!")
 
     res = st.session_state.pipeline_result
     if res:
@@ -449,9 +454,10 @@ with tab_pipeline:
             d5.download_button("⬇️ Dim-Fact (.zip)", _zip_directory(df_dir), file_name=f"{res['dataset_name']}_dim_fact.zip", mime="application/zip", use_container_width=True)
 
         st.divider()
-        sub1, sub2, sub3, sub4, sub5 = st.tabs(
+        sub1, sub_kpi, sub2, sub3, sub4, sub5 = st.tabs(
             [
                 "💡 Insights & Biểu đồ EDA",
+                "🎯 KPIs & Công thức DAX đề xuất",
                 "📘 Data Dictionary (Power BI)",
                 "🧩 Phân nhóm Cột & .describe()",
                 "⭐ Star Schema, DimDate & Relationship",
@@ -469,6 +475,20 @@ with tab_pipeline:
                 st.info(item["insight"])
                 if Path(item["file_path"]).exists():
                     st.image(item["file_path"], use_container_width=True)
+
+        with sub_kpi:
+            kpi_data = res.get("kpi_report") or {}
+            rag_srcs = kpi_data.get("rag_sources_consulted") or []
+            if rag_srcs:
+                st.caption(f"Nguồn kho tri thức RAG đã tham chiếu: `{', '.join(rag_srcs)}`")
+            st.markdown("### 1. Các KPIs Cốt lõi trích xuất từ dữ liệu")
+            st.dataframe(pd.DataFrame(kpi_data.get("core_kpis", [])), use_container_width=True, hide_index=True)
+            st.markdown("### 2. Đề xuất KPIs Tạo thêm (Công thức DAX / SQL & Chuyển hóa dữ liệu)")
+            st.dataframe(
+                pd.DataFrame(kpi_data.get("recommended_derived_kpis", [])),
+                use_container_width=True,
+                hide_index=True,
+            )
 
         with sub2:
             st.dataframe(pd.DataFrame(res["data_dictionary"]), use_container_width=True, hide_index=True)

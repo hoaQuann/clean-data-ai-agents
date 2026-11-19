@@ -15,6 +15,7 @@ from langgraph.prebuilt import create_react_agent
 from src.agent.prompts import SYSTEM_PROMPT
 from src.analytics.cleaner import clean_dataframe
 from src.analytics.eda_charts import generate_eda_charts
+from src.analytics.kpi_engine import extract_and_recommend_kpis
 from src.analytics.profiler import (
     build_data_dictionary,
     build_feature_groups,
@@ -39,6 +40,7 @@ def run_full_automated_pipeline(
     use_llm: bool = True,
     cap_outliers: bool = False,
     cleaning_plan: Optional[Dict[str, Any]] = None,
+    domain: str = "",
 ) -> Dict[str, Any]:
     """Run the complete end-to-end automated pipeline on a CSV file:
     1. Load & Profile raw CSV (.info(), .describe(), .describe('O'), nulls, duplicates, outliers)
@@ -129,7 +131,16 @@ def run_full_automated_pipeline(
         dataset_name=ctx.dataset_name,
     )
 
-    # 8. Export Full Report Package (MD + HTML + Excel)
+    # 8. Discover Core KPIs (RAG-first + AI) & Recommend Derived New KPIs with DAX/SQL formulas
+    ctx.kpi_report = extract_and_recommend_kpis(
+        df=cleaned_df,
+        dataset_name=ctx.dataset_name,
+        data_dictionary=ctx.data_dictionary,
+        domain=domain,
+        use_llm=use_llm,
+    )
+
+    # 9. Export Full Report Package (DOCX + MD + HTML + Excel)
     ctx.exported_report = export_full_report(
         output_dir=ctx.output_dir,
         dataset_name=ctx.dataset_name,
@@ -141,6 +152,7 @@ def run_full_automated_pipeline(
         star_schema=ctx.star_schema,
         charts=ctx.charts,
         use_llm_insights=use_llm,
+        kpi_report=ctx.kpi_report,
     )
 
     # Record run summary in long-term memory for cross-session awareness
@@ -164,6 +176,7 @@ def run_full_automated_pipeline(
         "data_dictionary": ctx.data_dictionary,
         "feature_groups": ctx.feature_groups,
         "star_schema": ctx.star_schema,
+        "kpi_report": ctx.kpi_report,
         "sql_validation": sql_validation,
         "charts": ctx.charts,
         "exported_report": ctx.exported_report,

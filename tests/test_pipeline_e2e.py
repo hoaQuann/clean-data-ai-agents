@@ -136,12 +136,23 @@ def test_full_pipeline_e2e(tmp_path: Path) -> None:
     assert "▪" in doc_xml
     assert "111111" in doc_xml
 
-    # Verify Excel workbook also uses Adelaide font and monochrome obsidian header
+    # Verify Excel workbook also uses Adelaide font, monochrome obsidian header, and KPI sheets
     from openpyxl import load_workbook
     wb = load_workbook(xlsx_path)
     ws_dd = wb["Data_Dictionary"]
     assert ws_dd["A1"].font.name == "Adelaide"
     assert ws_dd["A1"].fill.start_color.rgb.endswith("111111")
+    assert "Core_KPIs" in wb.sheetnames
+    assert "Recommended_New_KPIs" in wb.sheetnames
+    assert wb["Core_KPIs"]["A1"].font.name == "Adelaide"
+
+    # Verify KPI Discovery & Derived KPI Recommendations exist in pipeline output and all report formats
+    kpi_rep = res["kpi_report"]
+    assert len(kpi_rep["core_kpis"]) >= 4
+    assert len(kpi_rep["recommended_derived_kpis"]) >= 4
+    assert "Hệ thống KPIs Cốt lõi" in md_path.read_text(encoding="utf-8")
+    assert "Hệ thống KPIs Cốt lõi" in html_text
+    assert "HỆ THỐNG KPIS CỐT LÕI" in doc_xml.upper()
 
     # 8. SQL DuckDB verification over Star Schema tables
     sql_engine = SQLAnalyticsEngine()

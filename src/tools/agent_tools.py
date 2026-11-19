@@ -13,6 +13,7 @@ from langchain_core.tools import BaseTool, tool
 
 from src.analytics.cleaner import clean_dataframe, diagnose_and_propose_cleaning_plan
 from src.analytics.eda_charts import generate_eda_charts
+from src.analytics.kpi_engine import extract_and_recommend_kpis
 from src.analytics.profiler import (
     build_data_dictionary,
     build_feature_groups,
@@ -53,6 +54,7 @@ class AnalysisWorkspaceContext:
     data_dictionary: List[Dict[str, str]] = field(default_factory=list)
     feature_groups: List[Dict[str, Any]] = field(default_factory=list)
     star_schema: Dict[str, Any] = field(default_factory=dict)
+    kpi_report: Dict[str, Any] = field(default_factory=dict)
     charts: List[Dict[str, Any]] = field(default_factory=list)
     exported_report: Dict[str, Any] = field(default_factory=dict)
     latest_turn_charts: List[str] = field(default_factory=list)
@@ -342,6 +344,23 @@ def build_agent_tools(ctx: AnalysisWorkspaceContext) -> List[BaseTool]:
         return json.dumps(schema, ensure_ascii=False, indent=2)
 
     @tool
+    def discover_and_recommend_kpis(domain: str = "", use_pro_llm: bool = True) -> str:
+        """[KPI Discovery & Engineering — RAG + AI] Trích xuất các KPIs cốt lõi quan trọng nhất từ dữ liệu đang mở
+        (ưu tiên tra cứu kho tri thức RAG theo `domain` trước, nếu chưa có sẽ nhờ LLM xác định theo nghiệp vụ)
+        VÀ đề xuất thêm các KPIs tạo mới (Derived KPIs) kèm công thức DAX (Power BI), SQL/Python và bước chuyển hóa dữ liệu.
+        """
+        df = ctx.active_df
+        kpi_res = extract_and_recommend_kpis(
+            df=df,
+            dataset_name=ctx.dataset_name,
+            data_dictionary=ctx.data_dictionary or None,
+            domain=domain,
+            use_llm=use_pro_llm,
+        )
+        ctx.kpi_report = kpi_res
+        return json.dumps(kpi_res, ensure_ascii=False, indent=2, default=str)
+
+    @tool
     def generate_standard_eda_charts() -> str:
         """[EDA Visualizations - Python] Tự động vẽ bằng Python (matplotlib/seaborn) bộ 5 biểu đồ EDA chuẩn:
         1. Correlation Heatmap (tương quan)
@@ -431,6 +450,13 @@ def build_agent_tools(ctx: AnalysisWorkspaceContext) -> List[BaseTool]:
                 ctx.cleaned_df, output_dir=ctx.output_dir / "charts", dataset_name=ctx.dataset_name
             )
             ctx.latest_turn_charts.extend(c["file_path"] for c in ctx.charts)
+        if not ctx.kpi_report:
+            ctx.kpi_report = extract_and_recommend_kpis(
+                df=ctx.cleaned_df,
+                dataset_name=ctx.dataset_name,
+                data_dictionary=ctx.data_dictionary or None,
+                use_llm=use_pro_llm_insights,
+            )
 
         exported = export_full_report(
             output_dir=ctx.output_dir,
@@ -443,6 +469,7 @@ def build_agent_tools(ctx: AnalysisWorkspaceContext) -> List[BaseTool]:
             star_schema=ctx.star_schema,
             charts=ctx.charts,
             use_llm_insights=use_pro_llm_insights,
+            kpi_report=ctx.kpi_report,
         )
         ctx.exported_report = exported
         return json.dumps(exported, ensure_ascii=False, indent=2)
@@ -461,6 +488,7 @@ def build_agent_tools(ctx: AnalysisWorkspaceContext) -> List[BaseTool]:
         generate_data_dictionary,
         classify_feature_groups,
         build_star_schema_model,
+        discover_and_recommend_kpis,
         generate_standard_eda_charts,
         run_sql_query,
         run_python_analysis_tool,

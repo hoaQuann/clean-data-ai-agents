@@ -7,7 +7,7 @@ import html
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import markdown as md_lib
 import pandas as pd
@@ -149,6 +149,7 @@ def _export_excel_documentation(
     cleaning_report: Dict[str, Any],
     profile: Dict[str, Any],
     dim_date_csv: Path | None = None,
+    kpi_report: Optional[Dict[str, Any]] = None,
 ) -> Path:
     """Create a styled Power BI Documentation Excel workbook matching user's reference visuals."""
     wb = Workbook()
@@ -218,6 +219,9 @@ def _export_excel_documentation(
     write_styled_sheet("Cleaning_Log", pd.DataFrame(cleaning_report.get("actions", [])))
     write_styled_sheet("EDA_Describe_Numeric", pd.DataFrame(profile.get("describe_numeric", [])))
     write_styled_sheet("EDA_Describe_Categorical", pd.DataFrame(profile.get("describe_categorical", [])))
+    if kpi_report:
+        write_styled_sheet("Core_KPIs", pd.DataFrame(kpi_report.get("core_kpis", [])))
+        write_styled_sheet("Recommended_New_KPIs", pd.DataFrame(kpi_report.get("recommended_derived_kpis", [])))
 
     wb.save(excel_path)
     return excel_path
@@ -447,6 +451,7 @@ def _export_docx_report(
     data_dictionary: List[Dict[str, str]],
     feature_groups: List[Dict[str, Any]],
     star_schema: Dict[str, Any],
+    kpi_report: Optional[Dict[str, Any]] = None,
 ) -> Path:
     """Export a luxury minimalist monochrome Word (.docx) report in Adelaide font with embedded EDA charts."""
     doc = DocxDocument()
@@ -630,6 +635,33 @@ def _export_docx_report(
     add_section_heading("7.2. Bảng cấu trúc Model Relationship (Power BI)", level=2)
     _docx_add_styled_table(doc, star_schema.get("relationships", []), font_size_pt=8.0)
 
+    # 8. Core KPIs & Recommended Derived KPIs (RAG + AI)
+    if kpi_report:
+        add_section_heading("8. Hệ thống KPIs Cốt lõi & Đề xuất KPIs Tạo thêm (RAG + AI)", level=1)
+        rag_srcs = kpi_report.get("rag_sources_consulted") or []
+        if rag_srcs:
+            _docx_add_monochrome_bullet(
+                doc,
+                lead_in="Nguồn tri thức RAG đã tham chiếu: ",
+                text=", ".join(rag_srcs),
+                size_pt=9.5,
+            )
+        _docx_add_monochrome_bullet(
+            doc,
+            lead_in="Tổng hợp nhanh: ",
+            text=(
+                f"Đã trích xuất {len(kpi_report.get('core_kpis', []))} KPI cốt lõi hiện có và "
+                f"đề xuất {len(kpi_report.get('recommended_derived_kpis', []))} KPI tạo mới kèm công thức DAX / SQL & hướng dẫn chuyển hóa dữ liệu."
+            ),
+            size_pt=9.5,
+        )
+
+        add_section_heading("8.1. Các KPIs Cốt lõi hiện có trong dữ liệu", level=2)
+        _docx_add_styled_table(doc, kpi_report.get("core_kpis", []), font_size_pt=7.8)
+
+        add_section_heading("8.2. Đề xuất KPIs Tạo thêm (Công thức DAX / SQL & Chuyển hóa dữ liệu)", level=2)
+        _docx_add_styled_table(doc, kpi_report.get("recommended_derived_kpis", []), font_size_pt=7.2)
+
     doc.save(str(docx_path))
     return docx_path
 
@@ -645,6 +677,7 @@ def export_full_report(
     star_schema: Dict[str, Any],
     charts: List[Dict[str, Any]],
     use_llm_insights: bool = True,
+    kpi_report: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Export Markdown report, self-contained HTML report (embedded PNG charts), and Power BI Excel workbook."""
     out_path = Path(output_dir)
@@ -757,6 +790,23 @@ def export_full_report(
             "",
         ]
     )
+
+    if kpi_report:
+        rag_srcs = kpi_report.get("rag_sources_consulted") or []
+        md_sections.extend(
+            [
+                "## 8. Hệ thống KPIs Cốt lõi & Đề xuất KPIs Tạo thêm (RAG + AI)",
+                f"- **Nguồn tri thức RAG đã tham chiếu**: {', '.join(f'`{s}`' for s in rag_srcs) if rag_srcs else 'Phân tích tự động theo cấu trúc cột'}",
+                f"- **Tổng hợp**: Đã trích xuất **{len(kpi_report.get('core_kpis', []))} KPI cốt lõi** và đề xuất **{len(kpi_report.get('recommended_derived_kpis', []))} KPI tạo mới** kèm công thức DAX / SQL & bước chuyển hóa dữ liệu.",
+                "",
+                "### 8.1. Các KPIs Cốt lõi hiện có trong dữ liệu",
+                _records_to_markdown(kpi_report.get("core_kpis", [])),
+                "",
+                "### 8.2. Đề xuất KPIs Tạo thêm (Công thức DAX / SQL & Chuyển hóa dữ liệu)",
+                _records_to_markdown(kpi_report.get("recommended_derived_kpis", [])),
+                "",
+            ]
+        )
 
     markdown_text = "\n".join(md_sections)
     md_path = out_path / "report.md"
@@ -951,6 +1001,7 @@ def export_full_report(
         cleaning_report=cleaning_report,
         profile=profile_clean,
         dim_date_csv=dim_date_csv,
+        kpi_report=kpi_report,
     )
 
     # ------------------------------------------------------------------
@@ -966,6 +1017,7 @@ def export_full_report(
         data_dictionary=data_dictionary,
         feature_groups=feature_groups,
         star_schema=star_schema,
+        kpi_report=kpi_report,
     )
 
     return {
