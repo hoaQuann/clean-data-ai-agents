@@ -14,12 +14,15 @@ Hệ thống **AI Agent đa công cụ** xây dựng bằng **LangChain + LangGr
    - Line Chart (biến động & xu hướng theo thời gian)
    - Boxplot (phát hiện ngoại lai - outliers)
    - Combo Bar + Line Chart (tương quan 2 chỉ số trên cùng 1 feature)
-6. **Xuất Báo cáo hoàn chỉnh**: `report.md`, `report.html` (nhúng sẵn hình biểu đồ base64 kèm insights), và `powerbi_data_model_docs.xlsx` (Excel định dạng chuẩn Power BI).
-7. **SQL (DuckDB) + Python Sandbox + RAG Knowledge Base + Persistent Memory**:
+6. **Xuất Báo cáo hoàn chỉnh**: `report.docx` (Microsoft Word định dạng chuẩn Power BI, nhúng sẵn 5 biểu đồ EDA + insights), `report.html` (nhúng sẵn hình biểu đồ base64), `report.md`, và `powerbi_data_model_docs.xlsx`.
+7. **Kết nối dữ liệu đa nguồn ngoài CSV**:
+   - **PostgreSQL** (`pg8000` + `SQLAlchemy`), **Microsoft SQL Server** (`pyodbc` + `SQLAlchemy`), và **Google Sheets** (link công khai hoặc private qua Service Account JSON).
+   - Hỗ trợ nạp trực tiếp trong Web App, qua CLI (`run-postgres`, `run-sqlserver`, `run-gsheet`), cho AI Agent tự kéo qua LangChain Tools, và tự động kéo mỗi sáng qua `data/morning_sources.json`.
+8. **SQL (DuckDB) + Python Sandbox + RAG Knowledge Base + Persistent Memory**:
    - Truy vấn SQL trực tiếp trên dữ liệu gốc, dữ liệu sạch và toàn bộ bảng `Dim*`/`Fact*`.
-   - Kho tri thức **RAG** (`knowledge_base/`) hướng dẫn Agent luôn tuân thủ chuẩn Power BI, DimDate, Cleaning, EDA.
+   - Kho tri thức **RAG** (`knowledge_base/`) hướng dẫn Agent luôn tuân thủ chuẩn Power BI, DimDate, Cleaning, EDA và kết nối nguồn ngoài.
    - Lưu **lịch sử chat (SQLite + LangGraph Checkpointer)** và **bộ nhớ dài hạn** qua nhiều phiên làm việc.
-8. **Tự động chạy mỗi sáng**: Quét thư mục cố định `data/inbox/` theo lịch sáng (`APScheduler` hoặc `Windows Task Scheduler`).
+9. **Tự động chạy mỗi sáng**: Quét thư mục cố định `data/inbox/` và các nguồn DB/Google Sheets cấu hình trong `data/morning_sources.json` theo lịch sáng (`APScheduler` hoặc `Windows Task Scheduler`).
 
 ---
 
@@ -66,8 +69,13 @@ uv run streamlit run app.py
 
 ### 4. Chạy qua CLI
 ```powershell
-# Chạy trọn bộ pipeline trên dữ liệu mẫu
+# Chạy trọn bộ pipeline trên dữ liệu mẫu (xuất .docx, .html, .md, .xlsx + Dim-Fact CSVs)
 uv run analyst-agent run-pipeline sample_data/support_tickets_sample.csv
+
+# Kéo trực tiếp từ PostgreSQL / SQL Server / Google Sheets
+uv run analyst-agent run-postgres "public.orders" --url "postgresql://user:pass@localhost:5432/mydb" --name orders
+uv run analyst-agent run-sqlserver "dbo.SupportTickets" --url "mssql+pyodbc://user:pass@localhost:1433/mydb?driver=ODBC+Driver+17+for+SQL+Server" --name tickets
+uv run analyst-agent run-gsheet "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit#gid=0" --name gsheet_sales
 
 # Chat tương tác với Agent (có lưu lịch sử)
 uv run analyst-agent chat --csv sample_data/support_tickets_sample.csv

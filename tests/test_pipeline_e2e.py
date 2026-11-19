@@ -3,14 +3,28 @@
 from __future__ import annotations
 
 import shutil
+import sqlite3
+import zipfile
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
+import pytest
+from docx import Document as DocxDocument
 
 from scripts.generate_sample_data import generate_support_tickets_csv
 from src.agent.orchestrator import run_full_automated_pipeline
 from src.analytics.python_sandbox import run_python_analysis
 from src.analytics.sql_engine import SQLAnalyticsEngine
+from src.connectors.sources import (
+    build_gsheet_public_csv_url,
+    extract_gsheet_id_and_gid,
+    list_sql_tables,
+    load_from_google_sheets,
+    load_from_sql,
+    normalize_postgres_url,
+    normalize_sqlserver_url,
+)
 from src.memory.store import MemoryManager
 from src.rag.knowledge_base import KnowledgeBaseRAG
 from src.scheduler.morning_runner import run_morning_batch
@@ -95,15 +109,24 @@ def test_full_pipeline_e2e(tmp_path: Path) -> None:
     for c in charts:
         assert Path(c["file_path"]).exists()
 
-    # 7. Report artifacts exported (MD + self-contained HTML + Excel)
+    # 7. Report artifacts exported (DOCX + MD + self-contained HTML + Excel)
     exp = res["exported_report"]
+    docx_path = Path(exp["docx_report"])
     md_path = Path(exp["markdown_report"])
     html_path = Path(exp["html_report"])
     xlsx_path = Path(exp["excel_documentation"])
+    assert docx_path.exists()
     assert md_path.exists()
     assert html_path.exists()
     assert xlsx_path.exists()
     assert "data:image/png;base64," in html_path.read_text(encoding="utf-8")
+
+    # Verify Word (.docx) contains structured tables + all 5 embedded PNG chart images
+    doc = DocxDocument(str(docx_path))
+    assert len(doc.tables) >= 5
+    with zipfile.ZipFile(docx_path, "r") as zf:
+        media_pngs = [name for name in zf.namelist() if name.startswith("word/media/") and name.endswith(".png")]
+    assert len(media_pngs) == 5
 
     # 8. SQL DuckDB verification over Star Schema tables
     sql_engine = SQLAnalyticsEngine()
@@ -169,3 +192,57 @@ def test_rag_and_memory_and_morning_batch(tmp_path: Path) -> None:
     out_folder = Path(batch[0]["output_dir"])
     if out_folder.exists():
         shutil.rmtree(out_folder, ignore_errors=True)
+
+
+def test_external_connectors_sql_and_gsheet(tmp_path: Path) -> None:
+    # 1. URL normalizers for PostgreSQL & SQL Server
+    assert normalize_postgres_url("postgres://u:p@localhost:5432/db").startswith("postgresql+pg8000://")
+    assert normalize_postgres_url("postgresql://u:p@localhost:5432/db").startswith("postgresql+pg8000://")
+    odbc_raw = "DRIVER={ODBC Driver 17 for SQL Server};SERVER=localhost;DATABASE=SalesDB;Trusted_Connection=yes;"
+    assert normalize_sqlserver_url(odbc_raw).startswith("mssql+pyodbc:///?odbc_connect=")
+    assert normalize_sqlserver_url("mssql://u:p@host:1433/db").startswith("mssql+pyodbc://")
+
+    # 2. SQLAlchemy read-only table listing & query loading (verified on real SQLite DB)
+    db_file = tmp_path / "external_demo.db"
+    conn = sqlite3.connect(str(db_file))
+    pd.DataFrame(
+        {
+            "OrderID": [1, 2, 3],
+            "OrderDate": ["2026-01-10", "2026-02-15", "2026-03-20"],
+            "Revenue": [120.5, 340.0, 210.25],
+        }
+    ).to_sql("sales_orders", conn, index=False, if_exists="replace")
+    conn.close()
+
+    sqlite_url = f"sqlite:///{db_file.as_posix()}"
+    tables = list_sql_tables(sqlite_url)
+    assert "sales_orders" in tables
+
+    df_table = load_from_sql(sqlite_url, "sales_orders")
+    assert len(df_table) == 3
+
+    df_query = load_from_sql(sqlite_url, "SELECT OrderID, Revenue FROM sales_orders WHERE Revenue > 150")
+    assert len(df_query) == 2
+
+    with pytest.raises(ValueError):
+        load_from_sql(sqlite_url, "DELETE FROM sales_orders")
+
+    # 3. Google Sheets URL parser & mocked public CSV fetch
+    url = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit#gid=98765"
+    sid, gid = extract_gsheet_id_and_gid(url)
+    assert sid == "1AbCdEfGhIjKlMnOpQrStUvWxYz"
+    assert gid == "98765"
+    assert "gid=98765" in build_gsheet_public_csv_url(url)
+    assert "sheet=Revenue2026" in build_gsheet_public_csv_url(url, worksheet_name="Revenue2026")
+
+    fake_resp = MagicMock()
+    fake_resp.status_code = 200
+    fake_resp.headers = {"content-type": "text/csv"}
+    fake_resp.text = "Date,Region,Sales\n2026-01-01,APAC,500\n2026-01-02,EU,750\n"
+    fake_resp.raise_for_status.return_value = None
+
+    with patch("src.connectors.sources.requests.get", return_value=fake_resp):
+        df_gs = load_from_google_sheets(url)
+    assert df_gs.shape == (2, 3)
+    assert list(df_gs.columns) == ["Date", "Region", "Sales"]
+
