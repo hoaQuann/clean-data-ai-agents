@@ -29,15 +29,32 @@ Hệ thống **AI Agent đa công cụ** xây dựng bằng **LangChain + LangGr
 
 ---
 
-## Kiến trúc Phân vai LLM & Công cụ (Tools)
+## Kiến trúc Tổng thể 6 Lớp (Master Code-Based Blueprint)
 
-| Thành phần | Model / Công nghệ | Vai trò cụ thể |
+Hệ thống được chuẩn hóa theo đủ **6 lớp tách biệt** để dễ mở rộng, thay đổi LLM, kết nối MCP/A2A và kiểm soát chất lượng:
+
+| Lớp | Thành phần trong Project | Công nghệ & Vai trò |
 |---|---|---|
-| **Fast / Orchestrator LLM** | `GEMINI_FAST_MODEL` (mặc định `gemini-4-hydrogen`, tùy chỉnh qua `.env`) | Điều phối ReAct Agent, gọi tool, sinh câu lệnh SQL DuckDB, hỏi đáp nhanh, tra cứu RAG |
-| **Pro / Reasoning LLM** | `GEMINI_PRO_MODEL` (mặc định `gemini-4-neon`, tùy chỉnh qua `.env`) | Viết mô tả Data Dictionary nghiệp vụ, phân nhóm cột ngữ nghĩa, thiết kế Star Schema Dim-Fact, tổng hợp Executive Insights |
-| **RAG Knowledge Base** | LangChain `InMemoryVectorStore` (lưu đĩa) + `GoogleGenerativeAIEmbeddings` (fallback offline) | Cung cấp quy chuẩn Power BI, DimDate, Cleaning, EDA cho Agent qua tool `search_knowledge_base` |
-| **Chat History & Memory** | LangGraph `SqliteSaver` + `SQLite` (`data/memory/`) | Ghi nhớ toàn bộ lịch sử từng cuộc trò chuyện và các quy ước người dùng dạy qua nhiều phiên |
-| **SQL & Python Tools** | `DuckDB` + `Python/Pandas/Matplotlib/Seaborn` Sandbox | Truy vấn phân tích, kiểm chứng JOIN Star Schema và vẽ biểu đồ tùy chỉnh |
+| **Lớp 1: Giao diện & Kích hoạt** | `app.py`, `api/main.py`, `src/cli.py`, `src/scheduler/morning_runner.py` | Web App (Streamlit), **FastAPI (REST + SSE Streaming + Webhooks)**, CLI, Lịch sáng APScheduler / Windows Task Scheduler |
+| **Lớp 2: Điều phối Đa tác nhân** | `src/graphs/analyst_workflow.py`, `src/agent/qa_critic.py`, `src/agent/orchestrator.py` | **LangGraph `StateGraph`** (`Boss Planner` → `Specialists` ↔ `QA Critic` giới hạn `max_retries=3`), **Human-in-the-Loop (HITL)** pause/duyệt clean, LangGraph ReAct Chat Agent |
+| **Lớp 3: Lõi Suy luận & Đa phương thức** | `configs/models.yaml`, `src/core/llm_router.py`, `src/llm/factory.py` | Role-based Model Router (`boss`/`qa_critic` → `gemini-4-neon`, `worker`/`vision` → `gemini-4-hydrogen`), Auto-Fallback `503/429`, **Gemini Vision QA** kiểm tra ảnh biểu đồ |
+| **Lớp 4: Bộ nhớ & Agentic Hybrid RAG** | `src/rag/knowledge_base.py`, `src/memory/store.py` | **Agentic Hybrid RAG** (Query Expansion + **Vector Search + BM25 RRF** + Reranking + Hard YAML/Domain Filter cho `.md/.txt/.docx/.pdf`), SQLite Short-term Checkpointer + Long-term Memory |
+| **Lớp 5: Giao thức & Thực thi an toàn** | `src/protocols/mcp_server.py`, `src/protocols/a2a_server.py`, `src/analytics/python_sandbox.py`, `src/connectors/sources.py` | **MCP Server (`stdio`)**, **A2A Protocol (`/.well-known/agent.json` & JSON-RPC)**, **Python AST + Subprocess Timeout Sandbox**, DuckDB SQL, PostgreSQL / SQL Server / Google Sheets |
+| **Lớp 6: Giám sát, An toàn & Đánh giá** | `src/core/guardrails.py`, `src/core/observability.py`, `evals/golden_eval_suite.py` | **Guardrails** (chống Prompt Injection, che PII Email/SĐT VN/CCCD, AST code guard, Token/Iteration Budget), **Observability JSONL Tracing**, **Golden Evaluation Suite (6 benchmarks)** |
+
+---
+
+### Lệnh bổ sung cho Kiến trúc 6 Lớp
+```powershell
+# Khởi chạy FastAPI Gateway (REST, SSE Streaming, Webhook, A2A AgentCard tại /.well-known/agent.json)
+uv run analyst-agent serve-api --port 8000
+
+# Khởi chạy MCP Server qua stdio (kết nối Claude Desktop / Cursor / Antigravity)
+uv run analyst-agent serve-mcp
+
+# Chạy bộ kiểm định tự động Golden Evaluation Suite cho toàn bộ 6 lớp
+uv run analyst-agent run-evals
+```
 
 ---
 

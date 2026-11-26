@@ -59,6 +59,21 @@ class Settings(BaseSettings):
     knowledge_base_dir: str = Field(default="knowledge_base", alias="KNOWLEDGE_BASE_DIR")
     vectorstore_dir: str = Field(default="data/vectorstore", alias="VECTORSTORE_DIR")
     memory_dir: str = Field(default="data/memory", alias="MEMORY_DIR")
+    traces_dir: str = Field(default="data/traces", alias="TRACES_DIR")
+    configs_dir: str = Field(default="configs", alias="CONFIGS_DIR")
+
+    # Layer 6: Guardrails, Limits & Observability
+    max_agent_iterations: int = Field(default=12, alias="MAX_AGENT_ITERATIONS")
+    qa_max_retries: int = Field(default=3, alias="QA_MAX_RETRIES")
+    max_budget_tokens: int = Field(default=64000, alias="MAX_BUDGET_TOKENS")
+    pii_masking_enabled: bool = Field(default=True, alias="PII_MASKING_ENABLED")
+    sandbox_timeout_seconds: int = Field(default=25, alias="SANDBOX_TIMEOUT_SECONDS")
+
+    # Layer 1 & 5: FastAPI REST/SSE/Webhook + A2A Protocol
+    api_host: str = Field(default="127.0.0.1", alias="API_HOST")
+    api_port: int = Field(default=8000, alias="API_PORT")
+    a2a_base_url: str = Field(default="http://127.0.0.1:8000", alias="A2A_BASE_URL")
+    webhook_secret: str = Field(default="", alias="WEBHOOK_SECRET")
 
     def resolve_path(self, raw_path: str) -> Path:
         p = Path(raw_path)
@@ -89,6 +104,14 @@ class Settings(BaseSettings):
         return self.resolve_path(self.memory_dir)
 
     @property
+    def traces_path(self) -> Path:
+        return self.resolve_path(self.traces_dir)
+
+    @property
+    def configs_path(self) -> Path:
+        return self.resolve_path(self.configs_dir)
+
+    @property
     def morning_sources_path(self) -> Path:
         return self.resolve_path(self.morning_sources_file)
 
@@ -104,6 +127,8 @@ class Settings(BaseSettings):
             self.knowledge_base_path,
             self.vectorstore_path,
             self.memory_path,
+            self.traces_path,
+            self.configs_path,
         ]:
             path.mkdir(parents=True, exist_ok=True)
 

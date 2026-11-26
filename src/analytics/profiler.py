@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
+from src.core.guardrails import mask_pii_dataframe_preview
 from src.llm.factory import get_pro_llm, has_valid_api_key
 
 CURRENCY_HINTS = (
@@ -336,7 +337,7 @@ def build_data_dictionary(
     if use_llm and has_valid_api_key():
         try:
             llm = get_pro_llm(temperature=0.1)
-            sample_preview = df.head(5).to_dict(orient="records")
+            sample_preview = mask_pii_dataframe_preview(df, max_rows=5)
             prompt = (
                 "Bạn là chuyên gia Data Analyst & Power BI. Dựa vào danh sách cột, kiểu dữ liệu Power BI và 5 dòng mẫu dưới đây, "
                 "hãy viết lại cột 'Mô tả - Description' và 'Ghi chú / Quy ước - Encoding / Notes' bằng tiếng Việt thật rõ ràng, "

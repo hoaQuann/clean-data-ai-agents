@@ -149,6 +149,53 @@ def cmd_list_models() -> None:
     console.print(table)
 
 
+@app.command("serve-api")
+def cmd_serve_api(
+    host: str = typer.Option(settings.api_host, "--host", help="Địa chỉ host FastAPI"),
+    port: int = typer.Option(settings.api_port, "--port", help="Cổng lắng nghe FastAPI (REST + SSE + Webhook + A2A)"),
+) -> None:
+    """Khởi chạy FastAPI Gateway (REST API, SSE Streaming, Webhook, A2A AgentCard `/.well-known/agent.json`)."""
+    import uvicorn
+
+    console.print(
+        Panel(
+            f"FastAPI Gateway đang khởi chạy tại [bold cyan]http://{host}:{port}[/bold cyan]\n"
+            f"- Swagger UI : http://{host}:{port}/docs\n"
+            f"- A2A Card   : http://{host}:{port}/.well-known/agent.json",
+            title="Layer 1 & Layer 5 API Gateway",
+        )
+    )
+    uvicorn.run("api.main:app", host=host, port=port, reload=False)
+
+
+@app.command("serve-mcp")
+def cmd_serve_mcp() -> None:
+    """Khởi chạy MCP Server qua stdio (JSON-RPC 2.0) để kết nối với Claude Desktop, Cursor, Antigravity..."""
+    from src.protocols.mcp_server import serve_stdio
+
+    serve_stdio()
+
+
+@app.command("run-evals")
+def cmd_run_evals() -> None:
+    """Chạy bộ kiểm định tự động Golden Evaluation Suite cho toàn bộ kiến trúc 6 lớp."""
+    from evals.golden_eval_suite import run_golden_eval_suite
+
+    with console.status("Đang chạy 6 kịch bản Golden Benchmarks trên kiến trúc 6 lớp..."):
+        scorecard = run_golden_eval_suite(save_scorecard=True)
+    table = Table(title=f"Golden Evaluation Scorecard — {scorecard['passed']}/{scorecard['total']} ({scorecard['score_pct']}%)")
+    table.add_column("Kịch bản")
+    table.add_column("Lớp kiến trúc")
+    table.add_column("Kết quả")
+    table.add_column("Chi tiết")
+    for c in scorecard["cases"]:
+        status_txt = "[green]PASS[/green]" if c["passed"] else "[red]FAIL[/red]"
+        table.add_row(c["case"], c["layer"], status_txt, c["details"])
+    console.print(table)
+    if not scorecard["all_passed"]:
+        raise typer.Exit(code=1)
+
+
 @app.command("chat")
 def cmd_chat(
     csv_path: Optional[Path] = typer.Option(None, "--csv", help="File CSV cần phân tích"),

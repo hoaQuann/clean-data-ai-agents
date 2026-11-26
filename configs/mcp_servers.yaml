@@ -1,0 +1,30 @@
+# ==============================================================================
+# Layer 5: MCP (Model Context Protocol) Server Registry
+# ==============================================================================
+# Project cung cấp sẵn MCP Server nội bộ (`src.protocols.mcp_server`) chạy qua stdio
+# để Claude Desktop, Cursor, Antigravity hoặc các Agent khác kết nối trực tiếp.
+
+local_mcp_server:
+  name: "ai-data-analyst-mcp"
+  version: "0.2.0"
+  transport: "stdio"
+  command: "uv"
+  args:
+    - "run"
+    - "--directory"
+    - "C:/Users/hoang/.gemini/antigravity/scratch/ai-data-analyst-agent"
+    - "python"
+    - "-m"
+    - "src.protocols.mcp_server"
+  exposed_tools:
+    - search_knowledge_base
+    - profile_dataset
+    - propose_cleaning_plan
+    - clean_dataset
+    - build_star_schema_model
+    - discover_and_recommend_kpis
+    - run_sql_query
+    - export_complete_report
+
+# Danh sách các MCP Server ngoài (tùy chọn bật khi cần kết nối thêm)
+external_servers: []

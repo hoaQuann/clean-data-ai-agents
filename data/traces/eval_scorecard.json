@@ -1,0 +1,45 @@
+{
+  "timestamp": "2026-11-26 07:40:17",
+  "passed": 6,
+  "total": 6,
+  "score_pct": 100.0,
+  "all_passed": true,
+  "cases": [
+    {
+      "case": "Pre-Dedup & Business Cleaning (HITL)",
+      "layer": "Layer 2 & 4",
+      "passed": true,
+      "details": "Pre-dedup=1 col, abs(-27)=27, Age(185)->31, CEO Salary tagged."
+    },
+    {
+      "case": "Multi-Agent StateGraph + QA Critic 7/7",
+      "layer": "Layer 2 & 6",
+      "passed": true,
+      "details": "QA Critic 100.0% (7/7 gates), KPIs=7+7."
+    },
+    {
+      "case": "Human-in-the-Loop (HITL) Pause State",
+      "layer": "Layer 2",
+      "passed": true,
+      "details": "HITL paused cleanly with 7 proposals awaiting Analyst."
+    },
+    {
+      "case": "Agentic Hybrid RAG (BM25 + Vector RRF)",
+      "layer": "Layer 4",
+      "passed": true,
+      "details": "Hybrid RRF score=0.934, zero cross-domain leak."
+    },
+    {
+      "case": "MCP Server & Hardened Subprocess Sandbox",
+      "layer": "Layer 5",
+      "passed": true,
+      "details": "MCP tools=8, isolated subprocess sandbox OK."
+    },
+    {
+      "case": "Guardrails (Injection + PII + AST)",
+      "layer": "Layer 6",
+      "passed": true,
+      "details": "Prompt injection blocked, Email/Phone/CCCD masked, AST `import os` blocked."
+    }
+  ]
+}

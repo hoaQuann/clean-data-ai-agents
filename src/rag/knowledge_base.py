@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -20,6 +21,70 @@ from src.llm.factory import LocalHashEmbeddings, get_embeddings
 
 SUPPORTED_EXTENSIONS = {".md", ".txt", ".docx", ".pdf"}
 FRONTMATTER_RE = re.compile(r"^\s*---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)", re.DOTALL)
+TOKEN_RE = re.compile(r"[\w\u00C0-\u024F\u1E00-\u1EFF]+", re.UNICODE)
+
+# Domain query expansion dictionary (Agentic RAG Step 1: Query Rewrite)
+QUERY_SYNONYMS: Dict[str, str] = {
+    "ngoại lai": "outlier outliers iqr boxplot zscore attention_tag",
+    "làm sạch": "cleaning clean null missing duplicate abs_value median mean mode",
+    "ngày": "dimdate date yearmonth yearmonthsort dayofweek",
+    "mối quan hệ": "model relationship cardinality one-side many-side active single",
+    "từ điển": "data dictionary power bi data type whole number fixed decimal",
+    "biểu đồ": "eda heatmap bar line boxplot combo chart",
+    "chỉ số": "kpi dax measure formula derived",
+    "lương": "salary payroll executive attention_tag",
+}
+
+
+def _tokenize_bm25(text: str) -> List[str]:
+    return [t.lower() for t in TOKEN_RE.findall(text or "") if len(t) >= 2]
+
+
+def _expand_query_agentic(query: str) -> str:
+    low = (query or "").lower()
+    extras = [syn for trigger, syn in QUERY_SYNONYMS.items() if trigger in low]
+    return f"{query} {' '.join(extras)}".strip() if extras else query
+
+
+class _BM25Index:
+    """Lightweight pure-Python BM25 lexical index for Hybrid Search (Vector + BM25 RRF)."""
+
+    def __init__(self, docs: List[Document], k1: float = 1.5, b: float = 0.75) -> None:
+        self.docs = docs
+        self.k1 = k1
+        self.b = b
+        self.doc_tokens: List[List[str]] = [_tokenize_bm25(d.page_content) for d in docs]
+        self.doc_lens: List[int] = [len(toks) for toks in self.doc_tokens]
+        self.avgdl: float = (sum(self.doc_lens) / len(self.doc_lens)) if self.doc_lens else 1.0
+        self.df: Dict[str, int] = {}
+        self.tf_list: List[Dict[str, int]] = []
+        for toks in self.doc_tokens:
+            tf: Dict[str, int] = {}
+            for t in toks:
+                tf[t] = tf.get(t, 0) + 1
+            self.tf_list.append(tf)
+            for t in tf:
+                self.df[t] = self.df.get(t, 0) + 1
+
+    def score_all(self, query: str) -> List[float]:
+        n_docs = len(self.docs)
+        if n_docs == 0:
+            return []
+        q_tokens = _tokenize_bm25(query)
+        scores = [0.0] * n_docs
+        for qt in q_tokens:
+            df_t = self.df.get(qt, 0)
+            if df_t == 0:
+                continue
+            idf = math.log((n_docs - df_t + 0.5) / (df_t + 0.5) + 1.0)
+            for idx, tf_map in enumerate(self.tf_list):
+                f = tf_map.get(qt, 0)
+                if f == 0:
+                    continue
+                dl = self.doc_lens[idx]
+                denom = f + self.k1 * (1.0 - self.b + self.b * (dl / self.avgdl))
+                scores[idx] += idf * (f * (self.k1 + 1.0)) / max(denom, 1e-9)
+        return scores
 
 
 def _normalize_str_list(val: Any, default: List[str]) -> List[str]:
@@ -147,6 +212,8 @@ class KnowledgeBaseRAG:
         self.index_file = self.store_dir / "kb_vectorstore.json"
         self.meta_file = self.store_dir / "kb_meta.json"
         self._vectorstore: InMemoryVectorStore | None = None
+        self._chunks_cache: List[Document] = []
+        self._bm25: _BM25Index | None = None
         self._embedding_backend_name: str = ""
 
     def _iter_kb_files(self) -> List[Path]:
@@ -229,12 +296,14 @@ class KnowledgeBaseRAG:
                     self._vectorstore = InMemoryVectorStore.load(
                         str(self.index_file), embedding=embeddings
                     )
+                    self._sync_bm25_from_vectorstore()
                     return {
                         "status": "loaded_cached",
                         "chunks": meta.get("chunks", 0),
                         "files": meta.get("files", 0),
                         "domains": meta.get("domains", []),
                         "embedding_backend": self._embedding_backend_name,
+                        "retrieval_engine": "Hybrid BM25 + Vector (RRF) + Reranker",
                     }
             except Exception:
                 pass
@@ -288,17 +357,35 @@ class KnowledgeBaseRAG:
             encoding="utf-8",
         )
         self._vectorstore = vs
+        self._chunks_cache = list(chunks)
+        self._bm25 = _BM25Index(self._chunks_cache)
         return {
             "status": "rebuilt",
             "chunks": len(chunks),
             "files": len(raw_docs),
             "domains": domains,
             "embedding_backend": self._embedding_backend_name,
+            "retrieval_engine": "Hybrid BM25 + Vector (RRF) + Reranker",
         }
+
+    def _sync_bm25_from_vectorstore(self) -> None:
+        if self._vectorstore is None:
+            self._chunks_cache = []
+            self._bm25 = None
+            return
+        store_dict = getattr(self._vectorstore, "store", {}) or {}
+        docs: List[Document] = []
+        for entry in store_dict.values():
+            if isinstance(entry, dict) and "text" in entry:
+                docs.append(Document(page_content=entry["text"], metadata=entry.get("metadata", {})))
+        self._chunks_cache = docs
+        self._bm25 = _BM25Index(docs)
 
     def ensure_ready(self) -> InMemoryVectorStore:
         if self._vectorstore is None:
             self.build_index(force=False)
+        if self._bm25 is None and self._vectorstore is not None:
+            self._sync_bm25_from_vectorstore()
         assert self._vectorstore is not None
         return self._vectorstore
 
@@ -340,20 +427,94 @@ class KnowledgeBaseRAG:
         applies_to: str = "",
         include_global: bool = True,
     ) -> List[Tuple[Document, float]]:
-        """Retrieve top-k relevant chunks with optional hard filtering by `domain` and `applies_to`."""
+        """Agentic Hybrid RAG Search:
+        1. Query Rewrite / Synonym expansion
+        2. Hard Metadata Filtering (`domain` & `applies_to`)
+        3. Hybrid Vector Similarity + BM25 Lexical Search fused via Reciprocal Rank Fusion (RRF)
+        4. Lightweight Reranking (exact token match + domain specificity boost) & Relevance Grading.
+        """
         vs = self.ensure_ready()
         filter_fn = self._build_filter_fn(
             domain=domain,
             applies_to=applies_to,
             include_global=include_global,
         )
+        expanded_q = _expand_query_agentic(query)
+        pool_k = max(k * 3, 12)
+
         try:
-            return vs.similarity_search_with_score(query, k=k, filter=filter_fn)
+            vec_hits = vs.similarity_search_with_score(expanded_q, k=pool_k, filter=filter_fn)
         except Exception:
             self.prefer_remote_embeddings = False
             self.build_index(force=True)
             assert self._vectorstore is not None
-            return self._vectorstore.similarity_search_with_score(query, k=k, filter=filter_fn)
+            vec_hits = self._vectorstore.similarity_search_with_score(expanded_q, k=pool_k, filter=filter_fn)
+
+        # Build BM25 lexical candidates respecting the EXACT same hard filter
+        bm25_ranked: List[Tuple[Document, float]] = []
+        if self._bm25 is not None and self._chunks_cache:
+            bm25_scores = self._bm25.score_all(expanded_q)
+            scored_pairs = []
+            for doc, bscore in zip(self._chunks_cache, bm25_scores):
+                if filter_fn is not None and not filter_fn(doc):
+                    continue
+                if bscore > 0:
+                    scored_pairs.append((doc, bscore))
+            scored_pairs.sort(key=lambda x: x[1], reverse=True)
+            bm25_ranked = scored_pairs[:pool_k]
+
+        # Fuse Vector + BM25 using Reciprocal Rank Fusion (RRF, k=60) + Rerank boost
+        rrf_k = 60.0
+        fused: Dict[str, Dict[str, Any]] = {}
+        raw_q_tokens = set(_tokenize_bm25(query))
+        target_dom = (domain or "").strip().lower()
+
+        def _doc_key(d: Document) -> str:
+            return hashlib.md5(d.page_content.encode("utf-8", errors="ignore")).hexdigest()
+
+        for rank, (doc, vscore) in enumerate(vec_hits, start=1):
+            dk = _doc_key(doc)
+            fused[dk] = {
+                "doc": doc,
+                "rrf": 1.0 / (rrf_k + rank),
+                "vec_score": float(vscore),
+                "bm25_score": 0.0,
+            }
+
+        for rank, (doc, bscore) in enumerate(bm25_ranked, start=1):
+            dk = _doc_key(doc)
+            if dk not in fused:
+                fused[dk] = {
+                    "doc": doc,
+                    "rrf": 1.0 / (rrf_k + rank),
+                    "vec_score": 0.0,
+                    "bm25_score": float(bscore),
+                }
+            else:
+                fused[dk]["rrf"] += 1.0 / (rrf_k + rank)
+                fused[dk]["bm25_score"] = float(bscore)
+
+        # Rerank: reward exact keyword coverage + exact department domain match
+        final_ranked: List[Tuple[Document, float]] = []
+        for entry in fused.values():
+            doc = entry["doc"]
+            content_low = doc.page_content.lower()
+            exact_hits = sum(1 for t in raw_q_tokens if t in content_low)
+            coverage = (exact_hits / max(len(raw_q_tokens), 1)) if raw_q_tokens else 0.0
+            doc_dom = str((doc.metadata or {}).get("domain", "global")).lower()
+            domain_boost = 0.012 if (target_dom and doc_dom == target_dom) else 0.0
+
+            combined = entry["rrf"] * (1.0 + 0.65 * coverage) + domain_boost
+            # Normalize to readable 0..1 relevance score
+            norm_score = min(0.999, round(combined * 18.0, 4))
+            grade = "high" if norm_score >= 0.45 else ("medium" if norm_score >= 0.25 else "low")
+            enriched_meta = dict(doc.metadata or {})
+            enriched_meta["retrieval_mode"] = "hybrid_bm25_vector_rrf"
+            enriched_meta["relevance_grade"] = grade
+            final_ranked.append((Document(page_content=doc.page_content, metadata=enriched_meta), norm_score))
+
+        final_ranked.sort(key=lambda x: x[1], reverse=True)
+        return final_ranked[:k]
 
     def add_document_file(self, filename: str, content: str, domain: str = "") -> dict:
         """Save a new markdown/text document into knowledge_base/ (optionally under `<domain>/`) and reindex."""

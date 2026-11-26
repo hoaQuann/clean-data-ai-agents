@@ -13,17 +13,10 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.prebuilt import create_react_agent
 
 from src.agent.prompts import SYSTEM_PROMPT
-from src.analytics.cleaner import clean_dataframe
-from src.analytics.eda_charts import generate_eda_charts
-from src.analytics.kpi_engine import extract_and_recommend_kpis
-from src.analytics.profiler import (
-    build_data_dictionary,
-    build_feature_groups,
-    profile_dataframe,
-)
-from src.analytics.report_exporter import export_full_report
-from src.analytics.star_schema import build_star_schema
 from src.config import settings
+from src.core.guardrails import check_prompt_injection, estimate_tokens
+from src.core.observability import trace_span
+from src.graphs.analyst_workflow import get_analyst_workflow_graph
 from src.llm.factory import (
     get_candidate_models,
     get_llm_by_name,
@@ -41,145 +34,41 @@ def run_full_automated_pipeline(
     cap_outliers: bool = False,
     cleaning_plan: Optional[Dict[str, Any]] = None,
     domain: str = "",
+    auto_approve_hitl: bool = True,
 ) -> Dict[str, Any]:
-    """Run the complete end-to-end automated pipeline on a CSV file:
-    1. Load & Profile raw CSV (.info(), .describe(), .describe('O'), nulls, duplicates, outliers)
-    2. Clean data & save cleaned_data.csv
-    3. Build Power BI Data Dictionary (4 required columns)
-    4. Group columns semantically for EDA
-    5. Build Star Schema (mandatory DimDate 8 cols + auto Dim/Fact + Model Relationship 7 cols)
-    6. Validate Star Schema with DuckDB SQL JOIN check
-    7. Generate 5 Python EDA Charts (Heatmap, Bar, Line, Boxplot, Combo Bar+Line)
-    8. Export Markdown + Self-Contained HTML (embedded PNGs) + Styled Power BI Excel workbook.
-    """
-    # Ensure RAG Knowledge Base is indexed and ready
-    kb_status = get_knowledge_base().build_index(force=False)
-
-    ctx = AnalysisWorkspaceContext()
-    raw_df = ctx.load_dataset(csv_path, output_dir=output_dir)
-
-    # 1. Profile raw
-    ctx.profile_raw = profile_dataframe(raw_df, dataset_name=ctx.dataset_name)
-
-    # 2. Clean
-    cleaned_csv = ctx.output_dir / "cleaned_data.csv"
-    cleaned_df, cleaning_report = clean_dataframe(
-        raw_df,
-        cap_outliers=cap_outliers,
-        cleaning_plan=cleaning_plan,
-        output_csv_path=cleaned_csv,
-    )
-    ctx.cleaned_df = cleaned_df
-    ctx.cleaning_report = cleaning_report
-    ctx.profile_clean = profile_dataframe(cleaned_df, dataset_name=ctx.dataset_name)
-    ctx.sql_engine.register_dataframe("cleaned_data", cleaned_df, source_label=str(cleaned_csv))
-
-    # 3. Data Dictionary (Power BI)
-    ctx.data_dictionary = build_data_dictionary(
-        cleaned_df, dataset_name=ctx.dataset_name, use_llm=use_llm
-    )
-
-    # 4. Feature Grouping
-    ctx.feature_groups = build_feature_groups(
-        cleaned_df,
-        data_dictionary=ctx.data_dictionary,
-        dataset_name=ctx.dataset_name,
-        use_llm=use_llm,
-    )
-
-    # 5. Star Schema + Mandatory DimDate + Model Relationship
-    dim_fact_dir = ctx.output_dir / "dim_fact"
-    ctx.star_schema = build_star_schema(
-        df=cleaned_df,
-        dataset_name=ctx.dataset_name,
-        output_dir=dim_fact_dir,
-        use_llm=use_llm,
-    )
-    registered_tables = ctx.sql_engine.register_star_schema_dir(dim_fact_dir)
-
-    # 6. SQL Referential Validation via DuckDB
-    fact_name = ctx.star_schema["fact_table"]
-    sql_validation: Dict[str, Any] = {"registered_tables": registered_tables}
-    try:
-        cnt_res = ctx.sql_engine.execute_query(
-            f"SELECT COUNT(*) AS fact_rows FROM {fact_name}"
-        )
-        sql_validation["fact_row_check"] = cnt_res["rows"]
-        # Validate DimDate join if an active date relationship exists
-        active_date_rels = [
-            r
-            for r in ctx.star_schema["relationships"]
-            if r["Dimension"] == "DimDate" and r["Status / direction"].startswith("Active")
-        ]
-        if active_date_rels:
-            fk = active_date_rels[0]["Many-side key"]
-            join_res = ctx.sql_engine.execute_query(
-                f'SELECT d.YearMonth, COUNT(*) AS records '
-                f'FROM {fact_name} f '
-                f'LEFT JOIN DimDate d ON CAST(f."{fk}" AS VARCHAR) = CAST(d.Date AS VARCHAR) '
-                f'GROUP BY d.YearMonth, d.YearMonthSort '
-                f'ORDER BY d.YearMonthSort LIMIT 12'
-            )
-            sql_validation["dimdate_join_preview"] = join_res["rows"]
-    except Exception as exc:
-        sql_validation["warning"] = str(exc)
-
-    # 7. Generate 5 Python EDA Charts
-    ctx.charts = generate_eda_charts(
-        df=cleaned_df,
-        output_dir=ctx.output_dir / "charts",
-        dataset_name=ctx.dataset_name,
-    )
-
-    # 8. Discover Core KPIs (RAG-first + AI) & Recommend Derived New KPIs with DAX/SQL formulas
-    ctx.kpi_report = extract_and_recommend_kpis(
-        df=cleaned_df,
-        dataset_name=ctx.dataset_name,
-        data_dictionary=ctx.data_dictionary,
-        domain=domain,
-        use_llm=use_llm,
-    )
-
-    # 9. Export Full Report Package (DOCX + MD + HTML + Excel)
-    ctx.exported_report = export_full_report(
-        output_dir=ctx.output_dir,
-        dataset_name=ctx.dataset_name,
-        profile_raw=ctx.profile_raw,
-        profile_clean=ctx.profile_clean,
-        cleaning_report=ctx.cleaning_report,
-        data_dictionary=ctx.data_dictionary,
-        feature_groups=ctx.feature_groups,
-        star_schema=ctx.star_schema,
-        charts=ctx.charts,
-        use_llm_insights=use_llm,
-        kpi_report=ctx.kpi_report,
-    )
-
-    # Record run summary in long-term memory for cross-session awareness
-    get_memory_manager().save_memory(
-        content=(
-            f"Đã chạy pipeline hoàn chỉnh cho `{ctx.dataset_name}`: "
-            f"{cleaning_report['rows_after']} dòng sạch, Fact `{fact_name}`, "
-            f"{len(ctx.charts)} biểu đồ EDA, xuất báo cáo tại {ctx.output_dir}."
-        ),
-        category="pipeline_run",
-        dataset_scope=ctx.dataset_name,
-    )
+    """Run the complete Layer-2 LangGraph Multi-Agent Workflow (Boss -> Specialists <-> QA Critic)."""
+    wf = get_analyst_workflow_graph()
+    initial_state: Dict[str, Any] = {
+        "csv_path": str(Path(csv_path).resolve()),
+        "output_dir": str(Path(output_dir).resolve()) if output_dir else "",
+        "domain": domain,
+        "use_llm": use_llm,
+        "cap_outliers": cap_outliers,
+        "cleaning_plan": cleaning_plan,
+        "auto_approve_hitl": auto_approve_hitl,
+        "qa_max_retries": settings.qa_max_retries,
+    }
+    final_state = wf.invoke(initial_state)
 
     return {
-        "dataset_name": ctx.dataset_name,
-        "output_dir": str(ctx.output_dir),
-        "kb_status": kb_status,
-        "profile_raw": ctx.profile_raw,
-        "profile_clean": ctx.profile_clean,
-        "cleaning_report": ctx.cleaning_report,
-        "data_dictionary": ctx.data_dictionary,
-        "feature_groups": ctx.feature_groups,
-        "star_schema": ctx.star_schema,
-        "kpi_report": ctx.kpi_report,
-        "sql_validation": sql_validation,
-        "charts": ctx.charts,
-        "exported_report": ctx.exported_report,
+        "trace_id": final_state.get("trace_id", ""),
+        "status": final_state.get("status", "completed"),
+        "dataset_name": final_state.get("dataset_name", ""),
+        "output_dir": final_state.get("output_dir", ""),
+        "kb_status": final_state.get("kb_status", {}),
+        "dedup_summary": final_state.get("dedup_summary", {}),
+        "cleaning_proposal": final_state.get("cleaning_proposal", {}),
+        "profile_raw": final_state.get("profile_raw", {}),
+        "profile_clean": final_state.get("profile_clean", {}),
+        "cleaning_report": final_state.get("cleaning_report", {}),
+        "data_dictionary": final_state.get("data_dictionary", []),
+        "feature_groups": final_state.get("feature_groups", []),
+        "star_schema": final_state.get("star_schema", {}),
+        "kpi_report": final_state.get("kpi_report", {}),
+        "sql_validation": final_state.get("sql_validation", {}),
+        "charts": final_state.get("charts", []),
+        "exported_report": final_state.get("exported_report", {}),
+        "qa_report": final_state.get("qa_report", {}),
     }
 
 
@@ -234,8 +123,21 @@ class DataAnalystAgent:
         return self._agents_by_model[model_name]
 
     def chat(self, user_message: str) -> Dict[str, Any]:
-        """Send a user turn to the LangGraph agent with automatic retry & model fallback on 503/429."""
+        """Send a user turn to the LangGraph agent with Guardrails, Observability tracing & auto-fallback."""
         self.ctx.latest_turn_charts = []
+
+        # Layer 6 Guardrail: Prompt Injection check before calling LLM
+        guard = check_prompt_injection(user_message)
+        if not guard.allowed:
+            return {
+                "session_id": self.session_id,
+                "model_used": "guardrails_blocked",
+                "response": f"**[Guardrails]** {guard.reason}",
+                "tool_calls": [],
+                "charts": [],
+                "output_dir": str(self.ctx.output_dir),
+                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
 
         # Build contextual hint if a dataset is currently attached
         contextual_prefix = ""
@@ -247,41 +149,52 @@ class DataAnalystAgent:
                 f"| Bảng SQL sẵn có: {tables_list}]\n\n"
             )
 
-        config = {"configurable": {"thread_id": self.session_id}}
+        config = {
+            "configurable": {"thread_id": self.session_id},
+            "recursion_limit": max(8, settings.max_agent_iterations * 2),
+        }
         candidates = get_candidate_models(role="fast", preferred_model=self.preferred_model)
         result = None
         used_model = candidates[0]
         failed_attempts: List[str] = []
 
-        for idx, model_name in enumerate(candidates):
-            agent = self._get_agent_for_model(model_name)
-            attempts_for_model = 2 if idx == 0 else 1
-            for attempt in range(attempts_for_model):
-                try:
-                    result = agent.invoke(
-                        {"messages": [HumanMessage(content=contextual_prefix + user_message)]},
-                        config=config,
-                    )
-                    used_model = model_name
-                    break
-                except Exception as exc:
-                    if is_transient_or_unavailable_error(exc):
-                        failed_attempts.append(f"{model_name}: {str(exc)[:140]}")
-                        if attempt + 1 < attempts_for_model:
-                            time.sleep(1.5)
-                            continue
+        with trace_span(
+            "agent:chat_turn",
+            session_id=self.session_id,
+            model_used=candidates[0],
+            metadata={"dataset": self.ctx.dataset_name},
+        ) as tbox:
+            for idx, model_name in enumerate(candidates):
+                agent = self._get_agent_for_model(model_name)
+                attempts_for_model = 2 if idx == 0 else 1
+                for attempt in range(attempts_for_model):
+                    try:
+                        result = agent.invoke(
+                            {"messages": [HumanMessage(content=contextual_prefix + user_message)]},
+                            config=config,
+                        )
+                        used_model = model_name
+                        tbox["model_used"] = used_model
                         break
-                    raise
-            if result is not None:
-                break
+                    except Exception as exc:
+                        if is_transient_or_unavailable_error(exc):
+                            failed_attempts.append(f"{model_name}: {str(exc)[:140]}")
+                            if attempt + 1 < attempts_for_model:
+                                time.sleep(1.5)
+                                continue
+                            break
+                        raise
+                if result is not None:
+                    break
 
-        if result is None:
-            summary_err = "\n".join(f"- `{item}`" for item in failed_attempts)
-            raise RuntimeError(
-                "Tất cả các model Google Gemini cấu hình đều đang quá tải tạm thời (503/429) hoặc không khả dụng:\n"
-                f"{summary_err}\n\n"
-                "Bạn hãy thử bấm gửi lại sau vài giây, hoặc đổi model ở thanh bên trái / chạy tab **Pipeline Tự động**."
-            )
+            if result is None:
+                summary_err = "\n".join(f"- `{item}`" for item in failed_attempts)
+                raise RuntimeError(
+                    "Tất cả các model Google Gemini cấu hình đều đang quá tải tạm thời (503/429) hoặc không khả dụng:\n"
+                    f"{summary_err}\n\n"
+                    "Bạn hãy thử bấm gửi lại sau vài giây, hoặc đổi model ở thanh bên trái / chạy tab **Pipeline Tự động**."
+                )
+            tbox["tokens_est"] = estimate_tokens(contextual_prefix + user_message + str(result.get("messages", [])[-1:]))
 
         self.memory_manager.add_message(self.session_id, role="user", content=user_message)
         all_messages = result.get("messages", [])

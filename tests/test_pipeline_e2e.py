@@ -485,3 +485,66 @@ def test_auto_pre_deduplication_columns_and_rows_before_proposal() -> None:
     assert "Department_ExactCopy" not in cleaned.columns
     assert "Salary_Dup" not in cleaned.columns
 
+
+def test_six_layer_architecture_api_a2a_mcp_evals(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from api.main import app as fastapi_app
+    from evals.golden_eval_suite import run_golden_eval_suite
+    from src.protocols.mcp_server import DataAnalystMCPServer
+
+    client = TestClient(fastapi_app)
+
+    # Layer 1: Health & Observability
+    r_health = client.get("/health")
+    assert r_health.status_code == 200
+    assert r_health.json()["status"] == "ok"
+
+    # Layer 5: A2A AgentCard Discovery & JSON-RPC Lifecycle
+    r_card = client.get("/.well-known/agent.json")
+    assert r_card.status_code == 200
+    card = r_card.json()
+    assert card["capabilities"]["streaming"] is True
+    assert len(card["skills"]) >= 4
+
+    sample_csv = generate_support_tickets_csv(tmp_path / "a2a_tickets.csv", n_rows=50)
+    r_a2a = client.post(
+        "/a2a",
+        json={
+            "jsonrpc": "2.0",
+            "id": "req-1",
+            "method": "tasks/send",
+            "params": {
+                "message": {"role": "user", "parts": [{"type": "text", "text": "Run EDA and Star Schema"}]},
+                "metadata": {"csv_path": str(sample_csv), "use_llm": False, "auto_approve_hitl": True},
+            },
+        },
+    )
+    assert r_a2a.status_code == 200
+    a2a_res = r_a2a.json()["result"]
+    assert a2a_res["status"]["state"] == "completed"
+    task_id = a2a_res["id"]
+
+    r_get = client.post("/a2a", json={"jsonrpc": "2.0", "id": "req-2", "method": "tasks/get", "params": {"id": task_id}})
+    assert r_get.status_code == 200
+    assert r_get.json()["result"]["id"] == task_id
+
+    # Layer 1: SSE Streaming Pipeline
+    r_sse = client.post(
+        "/api/v1/pipeline/stream",
+        json={"csv_path": str(sample_csv), "output_dir": str(tmp_path / "sse_out"), "use_llm": False},
+    )
+    assert r_sse.status_code == 200
+    assert "event: node_update" in r_sse.text
+    assert "qa_critic" in r_sse.text
+
+    # Layer 5: MCP Server JSON-RPC
+    mcp = DataAnalystMCPServer()
+    assert len(mcp.handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]) >= 6
+    assert len(mcp.handle_request({"jsonrpc": "2.0", "id": 2, "method": "resources/list"})["result"]["resources"]) >= 6
+
+    # Layer 6: Golden Evaluation Suite passes 100%
+    scorecard = run_golden_eval_suite(save_scorecard=False)
+    assert scorecard["all_passed"] is True, scorecard
+    assert scorecard["score_pct"] == 100.0
+

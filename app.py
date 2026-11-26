@@ -9,10 +9,15 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from evals.golden_eval_suite import run_golden_eval_suite
 from src.agent.orchestrator import DataAnalystAgent, run_full_automated_pipeline
 from src.analytics.cleaner import diagnose_and_propose_cleaning_plan
 from src.analytics.profiler import load_csv_robust
 from src.config import PROJECT_ROOT, settings
+from src.core.llm_router import load_models_config
+from src.core.observability import compute_observability_summary, read_recent_traces
+from src.protocols.a2a_server import build_agent_card
+from src.protocols.mcp_server import DataAnalystMCPServer
 from src.connectors.sources import (
     list_sql_tables,
     load_from_google_sheets,
@@ -265,11 +270,12 @@ with st.sidebar:
 # ------------------------------------------------------------------
 # Main Tabs
 # ------------------------------------------------------------------
-tab_chat, tab_pipeline, tab_morning_rag = st.tabs(
+tab_chat, tab_pipeline, tab_morning_rag, tab_obs = st.tabs(
     [
         "🤖 Chat với AI Agent (SQL + Python + RAG)",
-        "⚡ Pipeline Tự động (Clean + Dim-Fact + EDA + Report)",
+        "⚡ Pipeline Đa tác nhân (Clean + Dim-Fact + KPIs + QA Critic)",
         "🌅 Lịch quét buổi sáng & Kho tri thức RAG",
+        "🛡️ Giám sát, An toàn & Giao thức (MCP · A2A · Evals)",
     ]
 )
 
@@ -554,6 +560,10 @@ with tab_pipeline:
             )
 
         with sub5:
+            qa_rep = res.get("qa_report") or {}
+            if qa_rep:
+                st.markdown(f"### ✅ Kiểm duyệt QA / Critic Agent — {qa_rep.get('summary', '')}")
+                st.dataframe(pd.DataFrame(qa_rep.get("checks", [])), use_container_width=True, hide_index=True)
             st.markdown("### Nhật ký bước làm sạch")
             st.dataframe(pd.DataFrame(cr["actions"]), use_container_width=True, hide_index=True)
             if cr.get("flagged_attention_rows", 0) > 0:
@@ -700,3 +710,61 @@ with tab_morning_rag:
             st.dataframe(pd.DataFrame(memories), use_container_width=True, hide_index=True)
         else:
             st.caption("Chưa có mục ghi nhớ dài hạn nào.")
+
+# ==================================================================
+# TAB 4: LAYER 5 & 6 — OBSERVABILITY, GUARDRAILS, EVALS, MCP & A2A
+# ==================================================================
+with tab_obs:
+    st.subheader("🛡️ Lớp 5 & 6: Giám sát (Observability), An toàn (Guardrails), Golden Evals & Giao thức (MCP / A2A)")
+
+    obs = compute_observability_summary(limit=200)
+    o1, o2, o3, o4 = st.columns(4)
+    o1.metric("Tổng số Trace Spans", f"{obs['total_spans']:,}")
+    o2.metric("Độ trễ trung bình", f"{obs['avg_latency_ms']:,.1f} ms")
+    o3.metric("Tỷ lệ lỗi", f"{obs['error_rate_pct']}%")
+    o4.metric("Ước tính Tokens", f"{obs['total_tokens_est']:,}")
+
+    col_eval, col_guard = st.columns([1.4, 1.0])
+    with col_eval:
+        st.markdown("#### 🧪 Bộ kiểm định tự động (Golden Evaluation Suite — 6 Lớp)")
+        if st.button("▶️ Chạy Golden Evals ngay", type="primary", use_container_width=True):
+            with st.spinner("Đang chạy 6 kịch bản Golden Benchmarks..."):
+                st.session_state["last_eval_scorecard"] = run_golden_eval_suite(save_scorecard=True)
+        sc = st.session_state.get("last_eval_scorecard")
+        if sc:
+            if sc["all_passed"]:
+                st.success(f"ĐẠT {sc['passed']}/{sc['total']} ({sc['score_pct']}%)")
+            else:
+                st.error(f"Đạt {sc['passed']}/{sc['total']} ({sc['score_pct']}%)")
+            st.dataframe(pd.DataFrame(sc["cases"]), use_container_width=True, hide_index=True)
+
+    with col_guard:
+        st.markdown("#### 🔒 Cấu hình Guardrails & Model Routing")
+        st.markdown(
+            f"- **Prompt Injection Guard**: `Enabled`\n"
+            f"- **PII Masking (Email / SĐT VN / CCCD)**: `{'Enabled' if settings.pii_masking_enabled else 'Disabled'}`\n"
+            f"- **Python Sandbox**: `AST Static Check + Subprocess Timeout ({settings.sandbox_timeout_seconds}s)`\n"
+            f"- **Agent Limits**: `max_iterations={settings.max_agent_iterations}`, `qa_max_retries={settings.qa_max_retries}`"
+        )
+        with st.expander("Xem cấu hình Model Routing (`configs/models.yaml`)"):
+            st.json(load_models_config())
+
+    st.divider()
+    p_left, p_right = st.columns(2)
+    with p_left:
+        st.markdown("#### 🔌 MCP Server (`src.protocols.mcp_server` — stdio)")
+        mcp_tools = DataAnalystMCPServer().list_tools_payload()
+        st.caption(f"Đang công khai **{len(mcp_tools)} MCP Tools** và toàn bộ tài liệu RAG dạng `kb://` Resources.")
+        st.code("uv run analyst-agent serve-mcp", language="powershell")
+    with p_right:
+        st.markdown("#### 🤝 A2A Protocol (`/.well-known/agent.json`)")
+        st.caption("Chạy FastAPI Gateway (`uv run analyst-agent serve-api`) để mở REST, SSE Streaming, Webhook & A2A.")
+        with st.expander("Xem A2A AgentCard JSON"):
+            st.json(build_agent_card())
+
+    st.markdown("#### 📈 Nhật ký Trace gần đây (`data/traces/agent_traces.jsonl`)")
+    recent_traces = read_recent_traces(limit=30)
+    if recent_traces:
+        st.dataframe(pd.DataFrame(recent_traces), use_container_width=True, hide_index=True)
+    else:
+        st.caption("Chưa có dữ liệu trace — hãy chạy Pipeline hoặc Chat để ghi nhận.")
